@@ -1,0 +1,12 @@
+{
+  "name": "ironfall-multiplayer-server",
+  "version": "0.9.0",
+  "description": "WebSocket signaling and real-time 1v1 relay server for IRONFALL // Protocol",
+  "main": "multiplayer_server.js",
+  "scripts": {
+    "start": "node multiplayer_server.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}
