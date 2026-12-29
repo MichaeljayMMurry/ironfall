@@ -4,16 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>IRONFALL // Mechanized Combat</title>
-  <link rel="stylesheet" href="css/hud.css?v=2.8" />
+  <link rel="stylesheet" href="css/hud.css?v=3.0" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <link rel="manifest" href="manifest.json">
-  <style>
-  .menu-nav-btn{border:1px solid #3cf6;border-radius:999px;padding:5px 18px;margin:1px 0;background:#06162acc;box-shadow:0 0 10px #2bd4ff66;text-shadow:0 0 8px #2bd4ff}
-  .menu-nav-btn:hover,.menu-nav-btn.is-primary{border-color:#ff8ad8;box-shadow:0 0 18px #ff6ad0aa}
-  #storm{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}
-  #screen-menu>*:not(#storm){position:relative;z-index:1}
-  </style>
-  <style>#screen-customize{text-shadow:0 1px 4px #000}#screen-customize h1,#screen-customize h2{text-shadow:0 2px 8px #000,0 0 14px #2bd4ff}</style>
 </head>
 <body>
   <canvas id="game-canvas"></canvas>
@@ -22,24 +15,24 @@
   <div class="vignette"></div>
   <div id="fps-badge">-- FPS // -- ms</div>
 
-  <!-- MAIN MENU (CD PROJEKT RED Launcher Style) -->
+  <!-- MAIN MENU (MWII Tactical Minimal Style over Live 10v10 Mech War) -->
   <section id="screen-menu" class="screen active">
-    <canvas id="storm"></canvas>
     <div class="menu-top-bar">
       <div class="brand-mark">
         <svg class="brand-emblem" viewBox="0 0 36 36" fill="none">
-          <rect x="3" y="3" width="30" height="30" stroke="#d4a856" stroke-width="1.5" fill="rgba(14,18,23,0.8)"/>
+          <rect x="3" y="3" width="30" height="30" stroke="#e0cf66" stroke-width="1.5" fill="rgba(14,16,18,0.8)"/>
           <polygon points="18,8 27,26 9,26" stroke="#edf1f5" stroke-width="1.5" fill="none"/>
-          <rect x="16.5" y="15" width="3" height="9" fill="#d4a856"/>
+          <rect x="16.5" y="15" width="3" height="9" fill="#e0cf66"/>
         </svg>
         <div>
-          <div class="brand-sub">IRONFALL // BUILD 2.8</div>
-          <div class="mono" style="font-size:9px;color:#78848e;letter-spacing:0.14em">INDUSTRIAL MECH COMBAT</div>
+          <div class="brand-sub">IRONFALL // BUILD 3.0</div>
+          <div class="mono" style="font-size:9px;color:#9aa3a8;letter-spacing:0.16em">10v10 MECH COMBAT</div>
         </div>
       </div>
-      <div class="menu-status">
-        <span><i class="status-dot"></i>HANGAR BAY 01</span>
-        <button class="tac-btn small btn-mute">AUDIO: ON</button>
+      <div class="mw-pill-bar">
+        <button id="btn-install" class="mw-pill-btn is-install" style="display:none">Install App</button>
+        <button class="mw-pill-btn btn-mute">AUDIO: ON</button>
+        <span class="mono" style="font-size:9px;color:#9aa3a8;padding:0 6px;letter-spacing:0.14em"><i class="status-dot"></i>LIVE WAR</span>
       </div>
     </div>
 
@@ -48,23 +41,23 @@
       <h1 class="game-title">IRONFALL<span>PROTOCOL</span></h1>
       <div class="menu-divider"></div>
       <nav class="menu-nav" aria-label="Main Menu">
-        <button id="btn-skirmish" class="menu-nav-btn is-primary"><span class="menu-nav-idx">01</span>Battle / Skirmish</button>
-        <button id="btn-choose-mech" class="menu-nav-btn"><span class="menu-nav-idx">02</span>Mech Selection</button>
-        <button id="btn-customize" class="menu-nav-btn"><span class="menu-nav-idx">03</span>Loadout &amp; Hangar</button>
-        <button id="btn-battle-config" class="menu-nav-btn"><span class="menu-nav-idx">04</span>Battle Configuration</button>
-        <button id="btn-multiplayer" class="menu-nav-btn"><span class="menu-nav-idx">05</span>Multiplayer</button>
-        <button id="btn-settings" class="menu-nav-btn"><span class="menu-nav-idx">06</span>Settings</button>
-        <button id="btn-exit" class="menu-nav-btn is-muted"><span class="menu-nav-idx">07</span>Exit</button>
+        <button id="btn-skirmish" class="menu-nav-btn is-primary">Skirmish</button>
+        <button id="btn-multiplayer" class="menu-nav-btn">Multiplayer</button>
+        <button id="btn-choose-mech" class="menu-nav-btn">Mech Selection</button>
+        <button id="btn-customize" class="menu-nav-btn">Loadout &amp; Hangar</button>
+        <button id="btn-battle-config" class="menu-nav-btn">Battle Config</button>
+        <button id="btn-settings" class="menu-nav-btn">Settings</button>
+        <button id="btn-exit" class="menu-nav-btn is-muted">Exit</button>
       </nav>
     </div>
 
     <div class="menu-footer">
       <div class="tac-panel-sm active-rig-pill">
         <div>
-          <div style="font-size:9px;color:#d4a856;letter-spacing:0.2em">ACTIVE CHASSIS</div>
+          <div style="font-size:9px;color:#e0cf66;letter-spacing:0.2em">ACTIVE CHASSIS</div>
           <strong id="active-rig-name">KR-01 VALKYRIE</strong>
         </div>
-        <div id="active-rig-sub" class="mono" style="font-size:10px;color:#8c969e">30MM AC + VULCAN // KR01</div>
+        <div id="active-rig-sub" class="mono" style="font-size:10px;color:#9aa3a8">30MM AC + VULCAN // KR01</div>
       </div>
       <div class="quick-mech-strip">
         <button class="opt-btn" data-quick-mech="kr01">KR-01</button>
@@ -72,16 +65,41 @@
         <button class="opt-btn" data-quick-mech="drg11">DRG-11</button>
         <button class="opt-btn" data-quick-mech="grf19">GRF-19</button>
         <button class="opt-btn" data-quick-mech="vz05">VZ-05</button>
+        <button class="opt-btn" data-quick-mech="bst08">BST-08</button>
+        <button class="opt-btn" data-quick-mech="lyn03">LYN-03</button>
+        <button class="opt-btn" data-quick-mech="hmr14">HMR-14</button>
+        <button class="opt-btn" data-quick-mech="snt22">SNT-22</button>
+        <button class="opt-btn" data-quick-mech="vpr07">VPR-07</button>
       </div>
     </div>
   </section>
 
-  <!-- CUSTOM BATTLE CONFIGURATION (1–10 vs 1–10 + Roster Picker) -->
+  <!-- CUSTOM BATTLE CONFIGURATION (Skirmish: 10 Mechs, 3 Modes, Randomizers) -->
   <section id="screen-skirmish" class="screen">
-    <div class="tac-panel modal-card" style="width:min(650px,94vw)">
+    <div class="tac-panel modal-card" style="width:min(680px,95vw)">
       <div class="panel-title-wrap">
-        <h2>Battle Configuration</h2>
-        <p>CUSTOM 1–10 ALLIES VS 1–10 ENEMIES · 390M OPPOSING SPAWNS · FULL-ARSENAL AI</p>
+        <h2>Skirmish Configuration</h2>
+        <p>10 MECHS · 3 MODES · RANDOMIZABLE SQUADS · SELECTED MECH SHOWN LIVE</p>
+      </div>
+
+      <div style="margin-top:8px">
+        <div class="cust-group-label">Game Mode</div>
+        <div class="option-grid cols-3">
+          <button class="opt-btn active" data-sk-mode="dm">Deathmatch<small>KILL LIMIT</small></button>
+          <button class="opt-btn" data-sk-mode="hp">Hardline<small>HOLD ZONE</small></button>
+          <button class="opt-btn" data-sk-mode="cap">Capture A·B·C<small>3 POINTS</small></button>
+        </div>
+      </div>
+
+      <div class="setting-row" style="margin-top:10px">
+        <div class="setting-row-head">
+          <span id="sk-limit-label" style="color:#e0cf66">SCORE / KILL LIMIT (0 = UNLIMITED)</span>
+          <strong id="sk-limit-val">20</strong>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <input id="sk-limit-slider" type="range" min="0" max="200" step="5" value="20" style="flex:1" />
+          <input id="sk-limit-input" class="mp-field" type="number" min="0" max="999" value="20" style="width:74px;text-align:center;padding:6px" />
+        </div>
       </div>
 
       <div style="margin-top:8px">
@@ -99,12 +117,12 @@
         <input id="sk-enemy-slider" type="range" min="1" max="10" step="1" value="3" />
       </div>
 
-      <div style="margin-top:12px">
+      <div style="margin-top:10px">
         <div class="cust-group-label">Quick Presets</div>
         <div class="option-grid cols-4">
           <button class="opt-btn" data-sk-preset="1,1">1 v 1</button>
           <button class="opt-btn" data-sk-preset="1,5">1 v 5</button>
-          <button class="opt-btn" data-sk-preset="5,3">5 v 3</button>
+          <button class="opt-btn" data-sk-preset="5,5">5 v 5</button>
           <button class="opt-btn" data-sk-preset="10,10">10 v 10</button>
         </div>
       </div>
@@ -130,11 +148,17 @@
 
       <div id="sk-roster-wrap" class="roster-grid">
         <div>
-          <div class="roster-col-title" style="color:#64bd82">ALLIED ROSTER</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+            <div class="roster-col-title" style="color:#64bd82;margin:0">ALLIED ROSTER</div>
+            <button id="btn-rand-allies" class="tac-btn small" style="padding:3px 8px;font-size:9px">Randomize</button>
+          </div>
           <div id="sk-ally-roster"></div>
         </div>
         <div>
-          <div class="roster-col-title" style="color:#e05248">ENEMY ROSTER</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+            <div class="roster-col-title" style="color:#e05248;margin:0">ENEMY ROSTER</div>
+            <button id="btn-rand-enemies" class="tac-btn small" style="padding:3px 8px;font-size:9px">Randomize</button>
+          </div>
           <div id="sk-enemy-roster"></div>
         </div>
       </div>
@@ -152,7 +176,7 @@
   <!-- MECH SELECTION / HANGAR -->
   <section id="screen-select" class="screen">
     <div class="panel-header">
-      <div class="panel-title-wrap"><h2>Mech Selection</h2><p>CHUNKY INDUSTRIAL CHASSIS BAY // KEYS 1–4 SWITCH LIVE</p></div>
+      <div class="panel-title-wrap"><h2>Mech Selection</h2><p>10 INDUSTRIAL CHASSIS // KEYS 1–0 SWITCH LIVE</p></div>
       <div style="display:flex;gap:8px">
         <button class="tac-btn small" data-back-menu>Back</button>
         <button class="tac-btn small btn-mute">AUDIO: ON</button>
@@ -189,7 +213,7 @@
     <div class="panel-header">
       <div class="panel-title-wrap"><h2>Loadout &amp; Hangar</h2><p>8 PRIMARY · 6 SECONDARY · 5 CORES · 15 MODULES</p></div>
       <div style="display:flex;gap:8px">
-        <button class="tac-btn small" data-back-menu>Back</button>
+        <button id="btn-cust-back" class="tac-btn small" data-back-menu>Back</button>
         <button class="tac-btn small primary" data-deploy>Deploy</button>
       </div>
     </div>
@@ -217,7 +241,7 @@
     <div class="tac-panel modal-card">
       <div class="panel-title-wrap">
         <h2>Settings</h2>
-        <p>PERFORMANCE, PARTICLE POOLING &amp; LIGHTING</p>
+        <p>ANDROID OPTIMIZATION, MAX RESOLUTION &amp; LIGHTING</p>
       </div>
 
       <div style="margin-top:16px">
@@ -227,6 +251,15 @@
           <button class="opt-btn" data-gfx-preset="medium">Medium</button>
           <button class="opt-btn active" data-gfx-preset="high">High</button>
           <button class="opt-btn" data-gfx-preset="ultra">Ultra</button>
+        </div>
+      </div>
+
+      <div style="margin-top:12px">
+        <div class="cust-group-label">Mobile Resolution Mode</div>
+        <div class="option-grid cols-3">
+          <button class="opt-btn" data-gfx-res="auto">Optimized<small>SMOOTHER</small></button>
+          <button class="opt-btn" data-gfx-res="high">Sharp<small>BALANCED</small></button>
+          <button class="opt-btn" data-gfx-res="max">MAX Native<small>FULL DPR</small></button>
         </div>
       </div>
 
@@ -251,7 +284,7 @@
 
       <div class="setting-row">
         <div class="setting-row-head"><span>RENDER RESOLUTION SCALE</span><strong id="gfx-scale-val">100%</strong></div>
-        <input id="gfx-scale-slider" type="range" min="50" max="125" step="5" value="100" />
+        <input id="gfx-scale-slider" type="range" min="50" max="150" step="5" value="100" />
       </div>
 
       <div class="setting-row">
@@ -290,13 +323,26 @@
         <div class="key-row"><span>Right / Left Arms</span><span class="key-cap">LMB / RMB</span></div>
         <div class="key-row"><span>Right / Left Pods</span><span class="key-cap">F / Q</span></div>
         <div class="key-row"><span>Reload Primary / Pods</span><span class="key-cap">R / T</span></div>
-        <div class="key-row"><span>Switch Chassis Live</span><span class="key-cap">1 2 3 4</span></div>
+        <div class="key-row"><span>Switch Chassis Live</span><span class="key-cap">1–9, 0</span></div>
         <div class="key-row"><span>1st-Person / Chase</span><span class="key-cap">C</span></div>
         <div class="key-row"><span>Pause / Menu</span><span class="key-cap">ESC / TAB</span></div>
       </div>
       <div style="display:flex;justify-content:flex-end">
         <button class="tac-btn small" id="btn-controls-back">Back</button>
       </div>
+    </div>
+  </section>
+
+  <!-- 10-SECOND MULTIPLAYER PRE-SPAWN SCREEN -->
+  <section id="screen-prespawn" class="screen">
+    <div class="prespawn-top">
+      <div class="mono" style="font-size:10px;color:#e0cf66;letter-spacing:0.24em">MULTIPLAYER DEPLOYMENT</div>
+      <h2 id="prespawn-title">STANDBY — 10S</h2>
+      <div id="prespawn-sub" class="mono" style="font-size:11px;color:#c9d2d8;margin-top:4px;letter-spacing:0.12em">CUSTOMIZE YOUR MECH BEFORE DEPLOYING</div>
+    </div>
+    <div class="prespawn-bar">
+      <button id="btn-prespawn-build" class="prespawn-btn-build">Build Your Mech</button>
+      <button id="btn-prespawn-spawn" class="prespawn-btn-spawn" disabled>SPAWN (10)</button>
     </div>
   </section>
 
@@ -307,6 +353,12 @@
       <div class="cp-strut-left"></div>
       <div class="cp-strut-right"></div>
       <div class="cp-strut-bottom"></div>
+    </div>
+
+    <div id="cap-strip">
+      <div id="cap-badge-A" class="cap-badge">A</div>
+      <div id="cap-badge-B" class="cap-badge">B</div>
+      <div id="cap-badge-C" class="cap-badge">C</div>
     </div>
 
     <div class="hud-top">
@@ -343,11 +395,11 @@
 
     <div id="reticle" class="reticle">
       <svg viewBox="0 0 60 60" fill="none">
-        <rect x="21" y="21" width="18" height="18" stroke="rgba(212,168,86,0.45)" stroke-width="1"/>
-        <line x1="30" y1="6" x2="30" y2="18" stroke="#d4a856" stroke-width="1.3"/>
-        <line x1="30" y1="42" x2="30" y2="54" stroke="#d4a856" stroke-width="1.3"/>
-        <line x1="6" y1="30" x2="18" y2="30" stroke="#d4a856" stroke-width="1.3"/>
-        <line x1="42" y1="30" x2="54" y2="30" stroke="#d4a856" stroke-width="1.3"/>
+        <rect x="21" y="21" width="18" height="18" stroke="rgba(224,207,102,0.5)" stroke-width="1"/>
+        <line x1="30" y1="6" x2="30" y2="18" stroke="#e0cf66" stroke-width="1.3"/>
+        <line x1="30" y1="42" x2="30" y2="54" stroke="#e0cf66" stroke-width="1.3"/>
+        <line x1="6" y1="30" x2="18" y2="30" stroke="#e0cf66" stroke-width="1.3"/>
+        <line x1="42" y1="30" x2="54" y2="30" stroke="#e0cf66" stroke-width="1.3"/>
         <circle cx="30" cy="30" r="1.5" fill="#edf1f5"/>
       </svg>
     </div>
@@ -383,11 +435,11 @@
       <div class="tac-panel-sm dual-wpn-panel">
         <div class="dual-col">
           <div class="wpn-mini"><div class="wpn-name"><span id="hud-wl-name">VULCAN</span> [RMB]</div><div id="hud-wl-val" class="wpn-ammo-sm">80<span>/∞</span></div><div class="hud-bar"><div id="hud-wl-bar" style="width:100%;background:#5cb8cc"></div></div></div>
-          <div class="wpn-mini"><div class="wpn-name"><span id="hud-pl-name">MORTAR</span> [Q]</div><div id="hud-pl-val" class="wpn-ammo-sm">6<span>/∞</span></div><div class="hud-bar"><div id="hud-pl-bar" style="width:100%;background:#d4a856"></div></div></div>
+          <div class="wpn-mini"><div class="wpn-name"><span id="hud-pl-name">MORTAR</span> [Q]</div><div id="hud-pl-val" class="wpn-ammo-sm">6<span>/∞</span></div><div class="hud-bar"><div id="hud-pl-bar" style="width:100%;background:#e0cf66"></div></div></div>
         </div>
         <div class="dual-col">
           <div class="wpn-mini"><div class="wpn-name"><span id="hud-wr-name">30MM AC</span> [LMB]</div><div id="hud-wr-val" class="wpn-ammo-sm">30<span>/∞</span></div><div class="hud-bar"><div id="hud-wr-bar" style="width:100%;background:#5cb8cc"></div></div></div>
-          <div class="wpn-mini"><div class="wpn-name"><span id="hud-pr-name">MSL-16</span> [F]</div><div id="hud-pr-val" class="wpn-ammo-sm">16<span>/∞</span></div><div class="hud-bar"><div id="hud-pr-bar" style="width:100%;background:#d4a856"></div></div></div>
+          <div class="wpn-mini"><div class="wpn-name"><span id="hud-pr-name">MSL-16</span> [F]</div><div id="hud-pr-val" class="wpn-ammo-sm">16<span>/∞</span></div><div class="hud-bar"><div id="hud-pr-bar" style="width:100%;background:#e0cf66"></div></div></div>
         </div>
       </div>
     </div>
@@ -418,7 +470,7 @@
     <div class="tac-panel modal-card" style="width:min(540px,94vw)">
       <div class="panel-title-wrap">
         <h2>Online Multiplayer</h2>
-        <p>REAL-TIME 1V1 WEBSOCKET RELAY · NO SIMULATED OPPONENTS</p>
+        <p>UP TO 10v10 · DM / HARDLINE / CAPTURE A·B·C</p>
       </div>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:12px;flex-wrap:wrap">
         <div id="mp-conn-status" class="mp-status"><span class="dot"></span><span id="mp-conn-text">DISCONNECTED</span></div>
@@ -439,7 +491,7 @@
         <button id="btn-mp-join" class="tac-btn amber" style="justify-content:center">Join Game</button>
       </div>
       <div class="mp-note">
-        Internet matches require running the included Node.js relay server (<code>server/multiplayer_server.js</code> in the project ZIP) locally or on a host such as Render, Railway, or Fly.io. No rooms or players are faked.
+        Internet matches use the Node.js relay server (<code>server/multiplayer_server.js</code>) on Render. Redeploy Render for Build 3.0 to enable Capture A·B·C and custom score limits.
       </div>
       <div style="display:flex;justify-content:flex-end;margin-top:14px">
         <button class="tac-btn small" data-back-menu>Back</button>
@@ -451,12 +503,24 @@
   <section id="screen-mp-host" class="screen">
     <div class="tac-panel modal-card" style="width:min(540px,94vw)">
       <div class="panel-title-wrap">
-        <h2>Host 1v1 Match</h2>
-        <p>CONFIGURE ROOM, MAP &amp; ACCESS</p>
+        <h2>Host 10v10 Match</h2>
+        <p>CONFIGURE ROOM, MODE, LIMIT &amp; MAP</p>
       </div>
       <div style="margin-top:12px">
         <div class="cust-group-label">Room Name</div>
-        <input id="mp-host-name" class="mp-field" maxlength="28" value="SECTOR ALPHA DUEL" />
+        <input id="mp-host-name" class="mp-field" maxlength="28" value="SECTOR ALPHA WAR" />
+      </div>
+      <div style="margin-top:10px">
+        <div class="cust-group-label">Game Mode</div>
+        <div class="option-grid cols-3">
+          <button class="opt-btn active" data-mp-mode="dm">Deathmatch</button>
+          <button class="opt-btn" data-mp-mode="hp">Hardline</button>
+          <button class="opt-btn" data-mp-mode="cap">Capture A·B·C</button>
+        </div>
+      </div>
+      <div style="margin-top:10px">
+        <div class="cust-group-label">Score / Kill Limit</div>
+        <input id="mp-host-limit" class="mp-field" type="number" min="5" max="500" value="20" />
       </div>
       <div style="margin-top:10px">
         <div class="cust-group-label">Map</div>
@@ -531,7 +595,7 @@
       <div id="mp-lobby-players" class="mp-list" style="margin-top:12px"></div>
       <div style="display:flex;justify-content:space-between;gap:8px;margin-top:16px;flex-wrap:wrap">
         <button id="btn-mp-leave" class="tac-btn small">Leave Room</button>
-        <div style="display:flex;gap:8px">
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
           <button id="btn-mp-ready" class="tac-btn small amber">Ready</button>
           <button id="btn-mp-start" class="tac-btn small primary" style="display:none">Start Match</button>
         </div>
@@ -542,14 +606,19 @@
   <!-- PAUSE -->
   <section id="screen-pause" class="screen">
     <div class="tac-panel pause-card">
-      <div class="mono" style="font-size:10px;color:#d4a856;letter-spacing:0.22em">COCKPIT STANDBY</div>
+      <div class="mono" style="font-size:10px;color:#e0cf66;letter-spacing:0.22em">COCKPIT STANDBY</div>
       <h2>PAUSED</h2>
-      <div class="quick-mech-strip" style="margin-bottom:6px">
+      <div class="quick-mech-strip" style="margin-bottom:6px;flex-wrap:wrap;justify-content:center">
         <button class="opt-btn" data-quick-mech="kr01">KR-01</button>
         <button class="opt-btn" data-quick-mech="mf09">MF-09</button>
         <button class="opt-btn" data-quick-mech="drg11">DRG-11</button>
         <button class="opt-btn" data-quick-mech="grf19">GRF-19</button>
         <button class="opt-btn" data-quick-mech="vz05">VZ-05</button>
+        <button class="opt-btn" data-quick-mech="bst08">BST-08</button>
+        <button class="opt-btn" data-quick-mech="lyn03">LYN-03</button>
+        <button class="opt-btn" data-quick-mech="hmr14">HMR-14</button>
+        <button class="opt-btn" data-quick-mech="snt22">SNT-22</button>
+        <button class="opt-btn" data-quick-mech="vpr07">VPR-07</button>
       </div>
       <button id="btn-resume" class="tac-btn primary">Resume</button>
       <button id="btn-reset-map" class="tac-btn amber">Reset Sector</button>
@@ -563,7 +632,7 @@
   <!-- MATCH RESULT -->
   <section id="screen-result" class="screen">
     <div class="tac-panel pause-card" style="text-align:center">
-      <div class="mono" style="font-size:10px;color:#d4a856;letter-spacing:0.24em">SKIRMISH CONCLUDED</div>
+      <div class="mono" style="font-size:10px;color:#e0cf66;letter-spacing:0.24em">MATCH CONCLUDED</div>
       <h2 id="result-title" style="font-size:40px;letter-spacing:0.2em">VICTORY</h2>
       <button id="btn-rematch" class="tac-btn primary" style="justify-content:center">Rematch</button>
       <button id="btn-result-menu" class="tac-btn" style="justify-content:center">Main Menu</button>
@@ -573,7 +642,7 @@
   <!-- EXIT CONFIRM -->
   <section id="screen-exit" class="screen">
     <div class="tac-panel pause-card" style="text-align:center">
-      <div class="mono" style="font-size:10px;color:#d4a856;letter-spacing:0.22em">SESSION STANDBY</div>
+      <div class="mono" style="font-size:10px;color:#e0cf66;letter-spacing:0.22em">SESSION STANDBY</div>
       <h2 style="font-size:24px">EXIT TO HANGAR?</h2>
       <p style="font-size:12px;color:#98a5b0;line-height:1.45;margin-bottom:6px">Close this tab or window to exit IRONFALL, or return to the active bay.</p>
       <button class="tac-btn primary" data-back-menu style="justify-content:center">Return to Menu</button>
@@ -582,47 +651,19 @@
 
   <div id="hud-toast" class="tac-panel-sm"></div>
 
-  <script src="js/textures.js?v=2.8"></script>
-  <script src="js/catalog.js?v=2.8"></script>
-  <script src="js/audio.js?v=2.8"></script>
-  <script src="js/mechs.js?v=2.8"></script>
-  <script src="js/world.js?v=2.8"></script>
-  <script src="js/engine.js?v=2.8"></script>
-  <script src="js/main.js?v=2.8"></script>
-<button id="btn-install" style="display:none;position:fixed;right:16px;bottom:64px;z-index:999;padding:12px 18px;border-radius:999px;border:2px solid #7ff;background:#102030;color:#fff;font-weight:bold;box-shadow:0 0 16px #3cf">Install App</button>
-<script>
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
-let installEvt; const ib = document.getElementById('btn-install');
-addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; ib.style.display = 'block'; });
-ib.onclick = () => { installEvt.prompt(); ib.style.display = 'none'; };
-document.addEventListener('click', () => setTimeout(() => { if (document.getElementById('screen-hud').classList.contains('active')) ib.style.display = 'none'; }, 100));
-</script>
-<script>
-(() => {
-  const c = document.getElementById('storm'), x = c.getContext('2d'), menu = document.getElementById('screen-menu');
-  const drops = Array.from({ length: 180 }, () => [Math.random(), Math.random(), 0.7 + Math.random()]);
-  let flash = 0, last = 0;
-  (function rain(t) {
-    requestAnimationFrame(rain);
-    const dt = Math.min(0.05, (t - last) / 1000 || 0); last = t;
-    if (!menu.classList.contains('active')) return;
-    const w = c.clientWidth, h = c.clientHeight;
-    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
-    x.clearRect(0, 0, w, h);
-    x.fillStyle = 'rgba(8,14,34,0.22)'; x.fillRect(0, 0, w, h);
-    x.strokeStyle = 'rgba(180,210,255,0.45)'; x.beginPath();
-    drops.forEach(d => { d[1] = (d[1] + d[2] * dt * 1.4) % 1; d[0] = (d[0] - dt * 0.12 + 1) % 1; x.moveTo(d[0] * w, d[1] * h); x.lineTo(d[0] * w - 3, d[1] * h + 16 * d[2]); });
-    x.stroke();
-    if (flash <= 0 && Math.random() < dt / 5) flash = 0.5;
-    if (flash > 0) {
-      x.fillStyle = `rgba(220,235,255,${flash * 0.6})`; x.fillRect(0, 0, w, h);
-      x.strokeStyle = '#fff'; x.lineWidth = 2; x.beginPath();
-      let bx = w * 0.7, by = 0; x.moveTo(bx, by);
-      while (by < h * 0.55) { bx += (Math.random() - 0.5) * 50; by += 30; x.lineTo(bx, by); }
-      x.stroke(); x.lineWidth = 1; flash -= dt * 2;
-    }
-  })(0);
-})();
-</script>
+  <script src="js/textures.js?v=3.0"></script>
+  <script src="js/catalog.js?v=3.0"></script>
+  <script src="js/audio.js?v=3.0"></script>
+  <script src="js/mechs.js?v=3.0"></script>
+  <script src="js/world.js?v=3.0"></script>
+  <script src="js/engine.js?v=3.0"></script>
+  <script src="js/main.js?v=3.0"></script>
+  <script>
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=3.0').catch(() => {});
+    let installEvt; const ib = document.getElementById('btn-install');
+    addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (ib) ib.style.display = 'inline-block'; });
+    if (ib) ib.onclick = () => { if (installEvt) installEvt.prompt(); ib.style.display = 'none'; };
+    document.addEventListener('click', () => setTimeout(() => { if (ib && document.getElementById('screen-hud').classList.contains('active')) ib.style.display = 'none'; }, 100));
+  </script>
 </body>
 </html>
