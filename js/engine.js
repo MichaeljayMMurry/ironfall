@@ -813,7 +813,7 @@ window.IronfallEngine = (() => {
 
   // === ADVANCED FULL-ARSENAL AI (Allies & Enemies, All 4 Weapon Slots, Personalities, Cached Targets) ===
   function updateAiUnits(dt) {
-    if (matchMode !== 'skirmish' || matchOver) return;
+    if ((matchMode !== 'skirmish' && matchMode !== 'multiplayer') || matchOver) return;
     const diff = skirmishCfg.difficulty;
 
     for (let i = 0; i < aiUnits.length; i++) {
@@ -1254,7 +1254,7 @@ window.IronfallEngine = (() => {
       updatePlaying(dt);
       updateAiUnits(dt);
       updateProjectilesAndFX(dt);
-      if (matchMode === 'multiplayer' && mpCallbacks?.onState && !matchOver) {
+      if (false) { // position is now sent by the timer in setMultiplayerCallbacks
         mpStateAccum += dt;
         if (mpStateAccum >= 0.03) {
           mpStateAccum = 0;
@@ -1365,10 +1365,27 @@ window.IronfallEngine = (() => {
   return {
     init, setMode, deploy, rebuildPlayerMech, switchMechLive, resetDemoWorld,
     applyGraphics, applyLightingTheme, loadMap, getMapId: () => currentMapId,
-    setMultiplayerCallbacks: (cbs) => { mpCallbacks = cbs; },
+    setMultiplayerCallbacks: (cbs) => {
+      mpCallbacks = cbs;
+      clearInterval(window.__netTimer);
+      window.__netTimer = setInterval(() => {
+        if (matchMode !== 'multiplayer' || matchOver || !player || !player.alive || !mpCallbacks?.onState) return;
+        mpCallbacks.onState({
+          pos: [player.pos.x, player.pos.y, player.pos.z], yaw: player.yaw,
+          torsoYaw: player.torsoYaw, pitch: player.pitch,
+          grounded: player.grounded, isRunning: player.isRunning,
+          speed: Math.hypot(player.vel.x, player.vel.z),
+          limbs: player.limbs, hp: player.hp, alive: true
+        });
+      }, 50);
+    },
     applyRemoteState: (msg) => {
       if (!remoteUnit || !msg) return;
-      if (Array.isArray(msg.pos)) remoteUnit.targetPos.set(msg.pos[0], msg.pos[1], msg.pos[2]);
+      if (Array.isArray(msg.pos)) {
+        remoteUnit.targetPos.set(msg.pos[0], msg.pos[1], msg.pos[2]);
+        remoteUnit.pos.lerp(remoteUnit.targetPos, 0.5);
+        remoteUnit.mech.root.position.copy(remoteUnit.pos);
+      }
       if (typeof msg.yaw === 'number') remoteUnit.targetYaw = msg.yaw;
       if (typeof msg.torsoYaw === 'number') remoteUnit.targetTorsoYaw = msg.torsoYaw;
       if (typeof msg.pitch === 'number') remoteUnit.targetPitch = msg.pitch;

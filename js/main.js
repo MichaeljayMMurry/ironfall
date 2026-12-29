@@ -239,8 +239,11 @@
           if (msg.yourId) mpSelfId = msg.yourId;
           const me = mpCurrentRoom.players.find(pl => pl.id === mpSelfId);
           mpReady = me ? Boolean(me.ready) : false;
-          if (activeScreen !== 'mp-lobby') showScreen('mp-lobby');
-          else renderMpLobby();
+          // Never reopen the lobby overlay on top of an active match!
+          if (msg.type === 'room_joined' || (activeScreen !== 'hud' && activeScreen !== 'result' && mpCurrentRoom.status !== 'in_match')) {
+            if (activeScreen !== 'mp-lobby') showScreen('mp-lobby');
+            else renderMpLobby();
+          }
         } else if (msg.type === 'left_room') {
           mpCurrentRoom = null;
           mpRooms = msg.rooms || [];
@@ -257,9 +260,19 @@
             onDestruct: (d) => mpSend({ type: 'destruct', ...d })
           });
           showToastMsg(`ONLINE 1v1 // VS ${opp.callsign}`);
-          showScreen('hud');
+          document.querySelectorAll('.screen').forEach(el => el.classList.toggle('active', el.id === 'screen-hud'));
+          activeScreen = 'hud';
           E().deploy({ mode: 'multiplayer', mapId: selectedMapId, localTeam: me.team, opponent: opp });
         } else if (msg.type === 'state') {
+          // TEMP test counter: shows if the other player's movement is arriving
+          let d = document.getElementById('net-debug');
+          if (!d) {
+            d = document.createElement('div'); d.id = 'net-debug';
+            d.style.cssText = 'position:fixed;left:50%;top:4px;transform:translateX(-50%);z-index:9999;font:12px monospace;color:#0f0;background:#000a;padding:3px 8px;pointer-events:none';
+            document.body.appendChild(d);
+          }
+          window.__rx = (window.__rx || 0) + 1;
+          if (Array.isArray(msg.pos)) d.textContent = `TEST v1.6c | RX ${window.__rx} | ENEMY X ${msg.pos[0].toFixed(1)} Z ${msg.pos[2].toFixed(1)}`;
           E().applyRemoteState(msg);
         } else if (msg.type === 'fire') {
           E().spawnRemoteProjectile(msg);
