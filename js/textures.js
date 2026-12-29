@@ -97,6 +97,24 @@ window.IronfallTextures = (() => {
       drawRivet(p, size * 0.52 - 12);
     }
 
+    // Bolted secondary armor patch (mid-poly military hardware detail)
+    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    ctx.fillRect(size * 0.14, size * 0.58, size * 0.28, size * 0.18);
+    ctx.strokeStyle = 'rgba(0,0,0,0.62)';
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(size * 0.14, size * 0.58, size * 0.28, size * 0.18);
+    drawRivet(size * 0.16, size * 0.60);
+    drawRivet(size * 0.40, size * 0.60);
+    drawRivet(size * 0.16, size * 0.74);
+    drawRivet(size * 0.40, size * 0.74);
+
+    // Subtle heat/soot discoloration band near upper edge
+    const sootG = ctx.createLinearGradient(0, 0, 0, 72);
+    sootG.addColorStop(0, 'rgba(32,24,16,0.28)');
+    sootG.addColorStop(1, 'rgba(32,24,16,0)');
+    ctx.fillStyle = sootG;
+    ctx.fillRect(0, 0, size, 72);
+
     // Hazard stripe accent along lower edge
     ctx.save();
     ctx.beginPath();
@@ -455,12 +473,34 @@ window.IronfallTextures = (() => {
     return tex;
   }
 
+  function makeTerrainBump() {
+    if (cache.terrainBump) return cache.terrainBump;
+    const size = 256;
+    const canvas = document.createElement('canvas');
+    canvas.width = size; canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#808080'; ctx.fillRect(0, 0, size, size);
+    const rng = seededRandom(909);
+    for (let i = 0; i < 3600; i++) {
+      const v = 90 + Math.floor(rng() * 86);
+      ctx.fillStyle = `rgb(${v},${v},${v})`;
+      const s = 1 + rng() * 3;
+      ctx.fillRect(rng() * size, rng() * size, s, s);
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(32, 32);
+    cache.terrainBump = tex;
+    return tex;
+  }
+
   return {
     makeArmorTexture,
     makeArmorBump,
     makeShoulderDecalTexture,
     makeConcreteTexture,
     makeTerrainTexture,
+    makeTerrainBump,
     makeTargetTexture,
     makeHazardTexture,
     makeHangarPadTexture

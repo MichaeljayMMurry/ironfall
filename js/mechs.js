@@ -187,13 +187,13 @@ window.IronfallMechs = (() => {
     const weathering = cfg.weathering !== undefined ? cfg.weathering : 1;
 
     const armorMat = new THREE.MeshStandardMaterial({
-      map: T().makeArmorTexture(baseHex, weathering, '', 'none'), roughness: 0.72, metalness: 0.26
+      map: T().makeArmorTexture(baseHex, weathering, '', 'none'), bumpMap: T().makeArmorBump(), bumpScale: 0.055, roughness: 0.78, metalness: 0.22
     });
     const decalMat = new THREE.MeshStandardMaterial({
-      map: T().makeArmorTexture(baseHex, weathering, decal, 'decal'), roughness: 0.7, metalness: 0.24
+      map: T().makeArmorTexture(baseHex, weathering, decal, 'decal'), bumpMap: T().makeArmorBump(), bumpScale: 0.05, roughness: 0.76, metalness: 0.2
     });
     const stripeMat = new THREE.MeshStandardMaterial({
-      map: T().makeArmorTexture(baseHex, weathering, '', 'stripes'), roughness: 0.7, metalness: 0.24
+      map: T().makeArmorTexture(baseHex, weathering, '', 'stripes'), bumpMap: T().makeArmorBump(), bumpScale: 0.05, roughness: 0.76, metalness: 0.2
     });
     const trimMat = new THREE.MeshStandardMaterial({ color: spec.defaultTrim || '#2b3035', roughness: 0.76, metalness: 0.32 });
     const darkMat = new THREE.MeshStandardMaterial({ color: 0x1c2024, roughness: 0.62, metalness: 0.56 });
@@ -221,6 +221,96 @@ window.IronfallMechs = (() => {
       legOpts = { hipX: 1.1, hipY: 2.14, thighW: 0.7, thighH: 1.16, thighD: 0.82, shinW: 0.54, shinH: 1.2, shinD: 0.7, footW: 1.2, footD: 1.56, jointR: 0.32, reverse: true, threeToe: true };
     } else if (spec.id === 'drg11') {
       legOpts = { hipX: 0.92, hipY: 1.88, thighW: 0.56, thighH: 1.0, thighD: 0.68, shinW: 0.46, shinH: 1.04, shinD: 0.58, footW: 0.96, footD: 1.32, jointR: 0.25, reverse: true, threeToe: false };
+    } else if (spec.id === 'bst08') {
+      legOpts = { hipX: 1.24, hipY: 2.04, thighW: 0.88, thighH: 1.02, thighD: 0.92, shinW: 0.78, shinH: 1.04, shinD: 0.86, footW: 1.42, footD: 1.68, jointR: 0.36, reverse: false, threeToe: true };
+    } else if (spec.id === 'lyn03') {
+      legOpts = { hipX: 0.78, hipY: 1.7, thighW: 0.44, thighH: 0.9, thighD: 0.54, shinW: 0.36, shinH: 0.94, shinD: 0.46, footW: 0.8, footD: 1.14, jointR: 0.21, reverse: true, threeToe: false };
+    } else if (spec.id === 'hmr14') {
+      legOpts = { hipX: 1.14, hipY: 2.08, thighW: 0.78, thighH: 1.1, thighD: 0.86, shinW: 0.68, shinH: 1.12, shinD: 0.76, footW: 1.26, footD: 1.56, jointR: 0.33, reverse: false, threeToe: true };
+    } else if (spec.id === 'snt22') {
+      legOpts = { hipX: 1.0, hipY: 2.1, thighW: 0.6, thighH: 1.16, thighD: 0.74, shinW: 0.5, shinH: 1.14, shinD: 0.64, footW: 1.06, footD: 1.48, jointR: 0.28, reverse: false, threeToe: false };
+    } else if (spec.id === 'vpr07') {
+      legOpts = { hipX: 0.94, hipY: 1.9, thighW: 0.56, thighH: 1.02, thighD: 0.68, shinW: 0.48, shinH: 1.04, shinD: 0.6, footW: 0.98, footD: 1.38, jointR: 0.26, reverse: true, threeToe: false };
+    } else if (spec.id === 'bst08') {
+      // BST-08 Bastion: super-heavy artillery block with twin dorsal exhaust/mortar cowls
+      torsoPivot.add(meshPlate(2.38, 1.56, 1.96, armorMat, 0, 1.06, 0, 0, 0, 0, 0.16));
+      torsoPivot.add(meshPlate(1.78, 0.78, 0.56, trimMat, 0, 0.9, 0.98, 0.18, 0, 0, 0.08));
+      torsoPivot.add(cyl(0.28, 1.35, darkMat, -0.72, 1.95, -0.22, Math.PI / 2.2));
+      torsoPivot.add(cyl(0.28, 1.35, darkMat, 0.72, 1.95, -0.22, Math.PI / 2.2));
+      torsoPivot.add(box(1.1, 0.12, 0.1, teamMat, 0, 1.88, 0.94));
+      headPivot.position.set(0, 1.94, 0.36);
+      headPivot.add(meshPlate(0.68, 0.42, 0.54, darkMat, 0, 0, 0, 0, 0, 0, 0.06));
+      headPivot.add(box(0.42, 0.12, 0.06, opticMat, 0, 0, 0.28));
+      shoulderArmorR.add(meshPlate(0.76, 1.18, 1.42, decalMat, -1.56, 1.32, 0.04, 0, 0, 0.08, 0.1));
+      shoulderArmorL.add(meshPlate(0.76, 1.18, 1.42, stripeMat, 1.56, 1.32, 0.04, 0, 0, -0.08, 0.1));
+      armPivotR.position.set(-1.62, 0.96, 0.18);
+      armPivotL.position.set(1.62, 0.96, 0.18);
+      podMountR.position.set(-1.12, 2.04, -0.44);
+      podMountL.position.set(1.12, 2.04, -0.44);
+    } else if (spec.id === 'lyn03') {
+      // LYN-03 Lynx: slim desert scout with protruding sensor nose & twin antennas
+      torsoPivot.add(meshPlate(1.36, 0.96, 1.38, armorMat, 0, 0.74, 0.08, 0.18, 0, 0, 0.12));
+      torsoPivot.add(meshPlate(0.88, 0.54, 0.86, trimMat, 0, 0.72, 0.86, 0.3, 0, 0, 0.08));
+      torsoPivot.add(cyl(0.032, 1.5, metalMat, -0.52, 1.72, -0.45, -0.15, 0, 0.12));
+      torsoPivot.add(cyl(0.032, 1.25, metalMat, 0.52, 1.6, -0.45, -0.15, 0, -0.12));
+      torsoPivot.add(box(0.58, 0.08, 0.08, teamMat, 0, 1.26, 0.52));
+      headPivot.position.set(0, 1.28, 0.42);
+      headPivot.add(sph(0.28, darkMat, 0, 0, 0, 0.95, 0.66, 1.28));
+      headPivot.add(box(0.28, 0.1, 0.06, opticMat, 0, 0.02, 0.34));
+      shoulderArmorR.add(meshPlate(0.38, 0.56, 0.88, decalMat, -0.92, 0.94, 0.02, 0, 0, 0.2, 0.06));
+      shoulderArmorL.add(meshPlate(0.38, 0.56, 0.88, stripeMat, 0.92, 0.94, 0.02, 0, 0, -0.2, 0.06));
+      armPivotR.position.set(-0.96, 0.68, 0.14);
+      armPivotL.position.set(0.96, 0.68, 0.14);
+      podMountR.position.set(-0.84, 1.22, -0.16);
+      podMountL.position.set(0.84, 1.22, -0.16);
+    } else if (spec.id === 'hmr14') {
+      // HMR-14 Hammer: bulky breacher with slab shield chest & oversized piston shoulders
+      torsoPivot.add(meshPlate(2.14, 1.54, 1.68, armorMat, 0, 1.0, 0.06, 0, 0, 0, 0.14));
+      torsoPivot.add(meshPlate(1.92, 1.08, 0.48, trimMat, 0, 0.96, 0.98, 0.08, 0, 0, 0.09));
+      torsoPivot.add(cyl(0.11, 1.28, pistonMat, -1.04, 1.12, -0.1, 0, 0, 0.12));
+      torsoPivot.add(cyl(0.11, 1.28, pistonMat, 1.04, 1.12, -0.1, 0, 0, -0.12));
+      torsoPivot.add(box(0.86, 0.1, 0.08, teamMat, 0, 1.68, 0.92));
+      headPivot.position.set(0, 1.9, 0.16);
+      headPivot.add(meshPlate(0.56, 0.36, 0.52, armorMat, 0, 0, 0, 0, 0, 0, 0.06));
+      headPivot.add(box(0.32, 0.1, 0.06, opticMat, 0, 0, 0.26));
+      shoulderArmorR.add(meshPlate(0.74, 1.22, 1.22, decalMat, -1.42, 1.44, 0.06, 0, 0, 0.08, 0.1));
+      shoulderArmorL.add(meshPlate(0.74, 1.22, 1.22, stripeMat, 1.42, 1.44, 0.06, 0, 0, -0.08, 0.1));
+      armPivotR.position.set(-1.46, 0.96, 0.18);
+      armPivotL.position.set(1.46, 0.96, 0.18);
+      podMountR.position.set(-1.02, 1.96, -0.34);
+      podMountL.position.set(1.02, 1.96, -0.34);
+    } else if (spec.id === 'snt22') {
+      // SNT-22 Sentinel: tall sniper support with elevated sensor mast & angled recoil brace
+      torsoPivot.add(meshPlate(1.74, 1.42, 1.54, armorMat, 0, 1.02, 0, 0, 0, 0, 0.13));
+      torsoPivot.add(meshPlate(1.18, 0.68, 0.52, trimMat, 0, 1.02, 0.78, 0.2, 0, 0, 0.07));
+      torsoPivot.add(meshPlate(0.28, 1.18, 0.28, darkMat, -0.58, 2.08, -0.24, 0, 0, 0, 0.04));
+      torsoPivot.add(box(0.34, 0.18, 0.1, opticMat, -0.58, 2.52, -0.08));
+      torsoPivot.add(box(0.76, 0.09, 0.08, teamMat, 0, 1.66, 0.76));
+      headPivot.position.set(0, 1.9, 0.18);
+      headPivot.add(meshPlate(0.5, 0.34, 0.64, darkMat, 0, 0, 0, 0, 0, 0, 0.05));
+      headPivot.add(box(0.26, 0.12, 0.06, opticMat, 0, 0.02, 0.32));
+      shoulderArmorR.add(meshPlate(0.5, 1.12, 1.12, decalMat, -1.2, 1.44, 0.02, 0, 0, 0.06, 0.07));
+      shoulderArmorL.add(meshPlate(0.5, 1.12, 1.12, stripeMat, 1.2, 1.44, 0.02, 0, 0, -0.06, 0.07));
+      armPivotR.position.set(-1.24, 1.02, 0.12);
+      armPivotL.position.set(1.24, 1.02, 0.12);
+      podMountR.position.set(-0.92, 1.9, -0.34);
+      podMountL.position.set(0.92, 1.9, -0.34);
+    } else if (spec.id === 'vpr07') {
+      // VPR-07 Viper: low-slung charcoal/bronze flanker with swept cooling wings
+      torsoPivot.add(meshPlate(1.68, 1.12, 1.66, armorMat, 0, 0.84, 0.12, 0.2, 0, 0, 0.14));
+      torsoPivot.add(meshPlate(1.18, 0.52, 0.76, trimMat, 0, 0.88, 0.84, 0.36, 0, 0, 0.07));
+      torsoPivot.add(meshPlate(0.16, 1.08, 0.82, trimMat, -0.78, 1.48, -0.44, -0.32, 0, 0.42, 0.03));
+      torsoPivot.add(meshPlate(0.16, 1.08, 0.82, trimMat, 0.78, 1.48, -0.44, -0.32, 0, -0.42, 0.03));
+      torsoPivot.add(box(0.82, 0.08, 0.08, teamMat, 0, 1.38, 0.62));
+      headPivot.position.set(0, 1.5, 0.24);
+      headPivot.add(sph(0.3, darkMat, 0, 0, 0, 1.02, 0.62, 1.2));
+      headPivot.add(box(0.34, 0.09, 0.06, opticMat, 0, 0.02, 0.32));
+      shoulderArmorR.add(meshPlate(0.48, 0.72, 1.08, decalMat, -1.16, 1.1, 0.04, 0, 0, 0.16, 0.07));
+      shoulderArmorL.add(meshPlate(0.48, 0.72, 1.08, stripeMat, 1.16, 1.1, 0.04, 0, 0, -0.16, 0.07));
+      armPivotR.position.set(-1.18, 0.78, 0.14);
+      armPivotL.position.set(1.18, 0.78, 0.14);
+      podMountR.position.set(-1.02, 1.38, -0.22);
+      podMountL.position.set(1.02, 1.38, -0.22);
     } else if (spec.id === 'vz05') {
       legOpts = { hipX: 0.82, hipY: 1.72, thighW: 0.48, thighH: 0.92, thighD: 0.58, shinW: 0.4, shinH: 0.96, shinD: 0.5, footW: 0.84, footD: 1.18, jointR: 0.22, reverse: true, threeToe: false };
     } else {

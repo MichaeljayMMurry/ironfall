@@ -17,8 +17,12 @@
   let mpRooms = [];
   let mpCurrentRoom = null;
   let mpHostMapId = 'industrial';
+  let mpHostMode = 'dm';
   let mpHostPublic = true;
   let mpReady = false;
+  let preSpawnTimer = null;
+  let preSpawnLeft = 0;
+  let fromPreSpawn = false;
 
   function showScreen(name) {
     activeScreen = name;
@@ -26,7 +30,7 @@
     if (name === 'hud') E().setMode('playing');
     else if (name === 'pause') E().setMode('paused');
     else if (name === 'menu' || name === 'select' || name === 'customize' || name === 'skirmish') {
-      if (name !== 'skirmish') E().setMode(name === 'select' ? 'select' : name);
+      E().setMode(name === 'select' ? 'select' : name);
       if (name === 'select') renderMechSelect();
       if (name === 'customize') renderCustomize();
       if (name === 'skirmish') renderSkirmish();
@@ -74,6 +78,7 @@
     document.querySelectorAll('[data-gfx-preset]').forEach(b => b.classList.toggle('active', b.dataset.gfxPreset === g.preset));
     document.querySelectorAll('[data-gfx-shadows]').forEach(b => b.classList.toggle('active', b.dataset.gfxShadows === g.shadows));
     document.querySelectorAll('[data-gfx-effects]').forEach(b => b.classList.toggle('active', b.dataset.gfxEffects === g.effects));
+    document.querySelectorAll('[data-gfx-res]').forEach(b => b.classList.toggle('active', b.dataset.gfxRes === (g.resMode || 'auto')));
     document.querySelectorAll('[data-gfx-theme]').forEach(b => b.classList.toggle('active', b.dataset.gfxTheme === currentTheme));
 
     const pct = Math.round((g.scale || 1) * 100);
@@ -129,7 +134,7 @@
     const el = document.getElementById(containerId);
     if (!el) return;
     el.innerHTML = '';
-    const optsHtml = Object.values(C().MECHS).map(m => `<option value="${m.id}">${m.code} ${m.name}</option>`).join('');
+    const optsHtml = '<option value="random">RANDOM MECH + GEAR</option>' + Object.values(C().MECHS).map(m => `<option value="${m.id}">${m.code} ${m.name}</option>`).join('');
     for (let i = 0; i < count; i++) {
       const row = document.createElement('div');
       row.className = 'roster-row';
@@ -176,6 +181,29 @@
       mpHostMapId = id;
       renderMpHostMap();
     });
+  }
+
+  function updatePreSpawnUI() {
+    const title = document.getElementById('prespawn-title');
+    const btn = document.getElementById('btn-prespawn-spawn');
+    if (preSpawnLeft > 0) {
+      if (title) title.textContent = `STANDBY — ${preSpawnLeft}S`;
+      if (btn) { btn.disabled = true; btn.textContent = `SPAWN (${preSpawnLeft})`; }
+    } else {
+      if (title) title.textContent = 'READY TO DEPLOY';
+      if (btn) { btn.disabled = false; btn.textContent = 'SPAWN'; }
+    }
+  }
+  function startPreSpawn(seconds = 10) {
+    clearInterval(preSpawnTimer);
+    preSpawnLeft = seconds;
+    showScreen('prespawn');
+    updatePreSpawnUI();
+    preSpawnTimer = setInterval(() => {
+      preSpawnLeft = Math.max(0, preSpawnLeft - 1);
+      updatePreSpawnUI();
+      if (preSpawnLeft <= 0) { clearInterval(preSpawnTimer); preSpawnTimer = null; }
+    }, 1000);
   }
 
   function showToastMsg(msg) {
@@ -261,9 +289,14 @@
             onHit: (h) => mpSend({ type: 'hit', ...h }),
             onDestruct: (d) => mpSend({ type: 'destruct', ...d })
           });
-                    document.querySelectorAll('.screen').forEach(el => el.classList.toggle('active', el.id === 'screen-hud'));
-          activeScreen = 'hud';
-          E().deploy({ mode: 'multiplayer', mapId: selectedMapId, gameType: msg.room.mode, localTeam: me.team, players: msg.room.players, myId: mpSelfId });
+          E().deploy({
+            mode: 'multiplayer', mapId: selectedMapId,
+            gameType: msg.room.mode || 'dm',
+            scoreLimit: msg.room.scoreLimit,
+            localTeam: me.team, players: msg.room.players, myId: mpSelfId,
+            waitForSpawn: true
+          });
+          startPreSpawn(msg.preSpawnSec || 10);
         } else if (msg.type === 'state') {
           E().applyRemoteState(msg);
         } else if (msg.type === 'fire') {
@@ -352,7 +385,7 @@
     });
     const isHost = mpCurrentRoom.hostId === mpSelfId;
     const modeBtn = document.getElementById('btn-mp-mode');
-    if (modeBtn) { modeBtn.textContent = mpCurrentRoom.mode === 'hp' ? 'Mode: Hardpoint' : 'Mode: Deathmatch'; modeBtn.disabled = !isHost; }
+    if (modeBtn) { const lbl = mpCurrentRoom.mode === 'hp' ? 'Hardline' : mpCurrentRoom.mode === 'cap' ? 'Capture A·B·C' : 'Deathmatch'; modeBtn.textContent = `Mode: ${lbl} (${mpCurrentRoom.scoreLimit || 20})`; modeBtn.disabled = !isHost; }
     document.getElementById('btn-mp-ready').textContent = mpReady ? 'Unready' : 'Ready';
     document.getElementById('btn-mp-start').style.display = isHost ? 'inline-flex' : 'none';
   }
@@ -368,6 +401,13 @@
     document.getElementById('sk-ally-val').textContent = sc.allyCount;
     document.getElementById('sk-enemy-slider').value = sc.enemyCount;
     document.getElementById('sk-enemy-val').textContent = sc.enemyCount;
+    document.querySelectorAll('[data-sk-mode]').forEach(b => b.classList.toggle('active', b.dataset.skMode === sc.mode));
+    const ls = document.getElementById('sk-limit-slider');
+    const li = document.getElementById('sk-limit-input');
+    const lv = document.getElementById('sk-limit-val');
+    if (ls) ls.value = Math.min(200, sc.scoreLimit);
+    if (li) li.value = sc.scoreLimit;
+    if (lv) lv.textContent = sc.scoreLimit === 0 ? 'UNLIMITED' : sc.scoreLimit;
     document.querySelectorAll('[data-sk-team]').forEach(b => b.classList.toggle('active', b.dataset.skTeam === sc.team));
     document.querySelectorAll('[data-sk-diff]').forEach(b => b.classList.toggle('active', b.dataset.skDiff === sc.difficulty));
 
@@ -598,6 +638,8 @@
         type: 'create_room',
         name: document.getElementById('mp-host-name')?.value || 'IRONFALL DUEL',
         mapId: mpHostMapId,
+        mode: mpHostMode,
+        scoreLimit: parseInt(document.getElementById('mp-host-limit')?.value || '20', 10),
         password: document.getElementById('mp-host-pass')?.value || '',
         isPublic: mpHostPublic,
         callsign: document.getElementById('mp-callsign')?.value || 'HOST',
@@ -631,7 +673,7 @@
     document.getElementById('btn-mp-ready').before(sw);
     const md = document.createElement('button');
     md.id = 'btn-mp-mode'; md.className = 'tac-btn small'; md.textContent = 'Mode: Deathmatch';
-    md.addEventListener('click', () => mpSend({ type: 'set_mode', mode: mpCurrentRoom?.mode === 'hp' ? 'dm' : 'hp' }));
+    md.addEventListener('click', () => { const order = ['dm', 'hp', 'cap']; const nxt = order[(order.indexOf(mpCurrentRoom?.mode || 'dm') + 1) % order.length]; mpSend({ type: 'set_mode', mode: nxt }); });
     sw.before(md);
     document.getElementById('btn-mp-ready').addEventListener('click', () => {
       A().playUIClick();
@@ -666,7 +708,7 @@
     document.querySelectorAll('[data-sk-team]').forEach(b => b.addEventListener('click', () => { A().playUIClick(); E().setSkirmishConfig({ team: b.dataset.skTeam }); renderSkirmish(); }));
     document.querySelectorAll('[data-sk-diff]').forEach(b => b.addEventListener('click', () => { A().playUIClick(); E().setSkirmishConfig({ difficulty: b.dataset.skDiff }); renderSkirmish(); }));
 
-    document.querySelectorAll('[data-back-menu]').forEach(b => b.addEventListener('click', () => { A().playUIClick(); showScreen(window.__toMp ? 'mp' : 'menu'); window.__toMp = false; }));
+    document.querySelectorAll('[data-back-menu]').forEach(b => b.addEventListener('click', () => { A().playUIClick(); if (fromPreSpawn) { fromPreSpawn = false; showScreen('prespawn'); updatePreSpawnUI(); return; } showScreen(window.__toMp ? 'mp' : 'menu'); window.__toMp = false; }));
     const tp = document.createElement('select');
     tp.id = 'mp-join-team'; tp.style.cssText = 'padding:8px;margin:6px;background:#102030;color:#fff';
     tp.innerHTML = '<option value="">Team: Auto</option><option value="blue">Join Blue</option><option value="red">Join Red</option>';
@@ -677,6 +719,41 @@
     document.getElementById('btn-mp-host').before(cm);
     document.querySelectorAll('[data-deploy]').forEach(b => b.addEventListener('click', () => { A().init(); A().playUIClick(); showScreen('hud'); E().deploy({ mode: 'demo', mapId: selectedMapId }); }));
     document.getElementById('btn-select-to-cust').addEventListener('click', () => { A().playUIClick(); showScreen('customize'); });
+    document.querySelectorAll('[data-sk-mode]').forEach(b => b.addEventListener('click', () => {
+      A().playUIClick();
+      const defLim = b.dataset.skMode === 'cap' ? 100 : b.dataset.skMode === 'hp' ? 30 : 20;
+      E().setSkirmishConfig({ mode: b.dataset.skMode, scoreLimit: defLim });
+      renderSkirmish();
+    }));
+    document.getElementById('sk-limit-slider')?.addEventListener('input', e => {
+      E().setSkirmishConfig({ scoreLimit: parseInt(e.target.value, 10) || 0 });
+      renderSkirmish();
+    });
+    document.getElementById('sk-limit-input')?.addEventListener('input', e => {
+      const v = Math.max(0, Math.min(999, parseInt(e.target.value, 10) || 0));
+      E().setSkirmishConfig({ scoreLimit: v });
+      const lv = document.getElementById('sk-limit-val'); if (lv) lv.textContent = v === 0 ? 'UNLIMITED' : v;
+    });
+    document.getElementById('btn-rand-allies')?.addEventListener('click', () => { A().playUIClick(); E().randomizeRoster(E().getSkirmishConfig().team); renderSkirmish(); showToastMsg('ALLIES RANDOMIZED'); });
+    document.getElementById('btn-rand-enemies')?.addEventListener('click', () => { A().playUIClick(); const et = E().getSkirmishConfig().team === 'blue' ? 'red' : 'blue'; E().randomizeRoster(et); renderSkirmish(); showToastMsg('ENEMIES RANDOMIZED'); });
+    document.querySelectorAll('[data-mp-mode]').forEach(b => b.addEventListener('click', () => {
+      A().playUIClick(); mpHostMode = b.dataset.mpMode;
+      document.querySelectorAll('[data-mp-mode]').forEach(x => x.classList.toggle('active', x === b));
+      const li = document.getElementById('mp-host-limit');
+      if (li) li.value = mpHostMode === 'cap' ? 100 : mpHostMode === 'hp' ? 30 : 20;
+    }));
+    document.querySelectorAll('[data-gfx-res]').forEach(b => b.addEventListener('click', () => {
+      A().playUIClick(); E().applyGraphics({ resMode: b.dataset.gfxRes }); renderSettings();
+    }));
+    document.getElementById('btn-prespawn-build')?.addEventListener('click', () => {
+      A().playUIClick(); fromPreSpawn = true; showScreen('customize');
+    });
+    document.getElementById('btn-prespawn-spawn')?.addEventListener('click', () => {
+      if (preSpawnLeft > 0) return;
+      A().playUIClick(); fromPreSpawn = false;
+      E().completeMpSpawn();
+      showScreen('hud');
+    });
 
     // Settings
     document.querySelectorAll('[data-gfx-preset]').forEach(b => b.addEventListener('click', () => { A().playUIClick(); E().applyGraphics({ preset: b.dataset.gfxPreset }); renderSettings(); }));
@@ -732,7 +809,7 @@
         if (e.code === 'KeyF') E().setFirePodR(true);
         if (e.code === 'KeyQ') E().setFirePodL(true);
         if (e.code === 'KeyK') E().applyTestDamage();
-        const swapMap = { Digit1: 'kr01', Digit2: 'mf09', Digit3: 'drg11', Digit4: 'grf19', Digit5: 'vz05' };
+        const swapMap = { Digit1: 'kr01', Digit2: 'mf09', Digit3: 'drg11', Digit4: 'grf19', Digit5: 'vz05', Digit6: 'bst08', Digit7: 'lyn03', Digit8: 'hmr14', Digit9: 'snt22', Digit0: 'vpr07' };
         if (swapMap[e.code]) { E().switchMechLive(swapMap[e.code]); updateActiveRigPill(); }
       }
     });

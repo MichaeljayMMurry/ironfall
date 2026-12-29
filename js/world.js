@@ -45,7 +45,7 @@ window.IronfallWorld = (() => {
 
     const colliders = [], destructibles = [], windTurbines = [], radarDishes = [], targetMechs = [], npcMechs = [];
 
-    const concreteMat = new THREE.MeshStandardMaterial({ map: T().makeConcreteTexture(8, 8), color: mapId === 'desert' ? 0x998c76 : mapId === 'snow' ? 0x8d9aa4 : 0x6f767d, roughness: 0.92, metalness: 0.06 });
+    const concreteMat = new THREE.MeshStandardMaterial({ map: T().makeConcreteTexture(8, 8), bumpMap: T().makeTerrainBump(), bumpScale: 0.08, color: mapId === 'desert' ? 0x998c76 : mapId === 'snow' ? 0x8d9aa4 : 0x6f767d, roughness: 0.94, metalness: 0.04 });
     const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x22262b, roughness: 0.62, metalness: 0.58 });
     const lightMetalMat = new THREE.MeshStandardMaterial({ color: mapId === 'desert' ? 0x8b7e68 : 0x5c646c, roughness: 0.64, metalness: 0.42 });
     const hazardMat = new THREE.MeshStandardMaterial({ map: T().makeHazardTexture(6), roughness: 0.68 });
@@ -79,7 +79,7 @@ window.IronfallWorld = (() => {
     terrainGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
     terrainGeo.computeVertexNormals();
     const terrainMesh = new THREE.Mesh(terrainGeo, new THREE.MeshStandardMaterial({
-      map: T().makeTerrainTexture(), vertexColors: true, roughness: 0.96, metalness: 0.02
+      map: T().makeTerrainTexture(), bumpMap: T().makeTerrainBump(), bumpScale: 0.14, vertexColors: true, roughness: 0.97, metalness: 0.02
     }));
     terrainMesh.receiveShadow = true; worldRoot.add(terrainMesh);
 
@@ -115,7 +115,7 @@ window.IronfallWorld = (() => {
     function addBuilding(x, z, w, h, d, colorHex, hp = 180, pitched = false) {
       const y = getTerrainHeight(x, z, mapId);
       const g = new THREE.Group(); g.position.set(x, y, z);
-      const mat = new THREE.MeshStandardMaterial({ map: T().makeArmorTexture('#' + colorHex.toString(16), 1, '', 'none'), roughness: 0.84, metalness: 0.18 });
+      const mat = new THREE.MeshStandardMaterial({ map: T().makeArmorTexture('#' + colorHex.toString(16), 1, '', 'none'), bumpMap: T().makeArmorBump(), bumpScale: 0.06, roughness: 0.86, metalness: 0.16 });
       const plinth = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, 3.0, d + 0.3), darkMetalMat);
       plinth.position.y = -1.45; plinth.receiveShadow = true; g.add(plinth);
       const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
@@ -290,7 +290,12 @@ window.IronfallWorld = (() => {
       });
     }
 
-    return { WORLD_RADIUS, mapId, cfg, getTerrainHeight: (x, z) => getTerrainHeight(x, z, mapId), colliders, destructibles, targetMechs, npcMechs, update, dispose: () => scene.remove(worldRoot) };
+    const capturePoints = [
+      { id: 'A', x: -58, z: 54 },
+      { id: 'B', x: 0, z: 0 },
+      { id: 'C', x: 58, z: -54 }
+    ];
+    return { WORLD_RADIUS, mapId, cfg, capturePoints, getTerrainHeight: (x, z) => getTerrainHeight(x, z, mapId), colliders, destructibles, targetMechs, npcMechs, update, dispose: () => scene.remove(worldRoot) };
   }
 
   return { MAP_LIST, getTerrainHeight, buildWorld };

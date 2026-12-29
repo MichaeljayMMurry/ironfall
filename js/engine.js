@@ -17,7 +17,7 @@ window.IronfallEngine = (() => {
     core: 'balanced', equipment: ['reactive', 'coolant', 'radar']
   };
 
-  const mechIds = ['kr01', 'mf09', 'drg11', 'grf19', 'vz05'];
+  const mechIds = ['kr01', 'mf09', 'drg11', 'grf19', 'vz05', 'bst08', 'lyn03', 'hmr14', 'snt22', 'vpr07'];
   function makeDefaultSlot(team, idx, mechId) {
     const id = mechId || mechIds[idx % mechIds.length];
     const spec = C().MECHS[id];
@@ -34,8 +34,10 @@ window.IronfallEngine = (() => {
 
   let skirmishCfg = {
     team: 'blue',
-    allyCount: 2,   // total blue team size (1–10, includes player when team==='blue')
-    enemyCount: 3,  // total red team size (1–10)
+    allyCount: 2,
+    enemyCount: 3,
+    mode: 'dm',       // 'dm' | 'hp' | 'cap'
+    scoreLimit: 20,   // 0 = unlimited
     difficulty: 'veteran',
     allyRoster: Array.from({ length: 10 }, (_, i) => makeDefaultSlot('blue', i)),
     enemyRoster: Array.from({ length: 10 }, (_, i) => makeDefaultSlot('red', i))
@@ -43,7 +45,7 @@ window.IronfallEngine = (() => {
 
   let gfxSettings = {
     preset: 'high', shadows: 'high', effects: 'high',
-    particleDensity: 1.0, envDetail: 'high', scale: 1.0, ao: true, showFps: true
+    particleDensity: 1.0, envDetail: 'high', scale: 1.0, resMode: ('ontouchstart' in window) ? 'auto' : 'high', ao: true, showFps: true
   };
   let fpsFrameAccum = 0, fpsTimeAccum = 0, measuredFps = 60, measuredMs = 16.6;
 
@@ -74,9 +76,26 @@ window.IronfallEngine = (() => {
   const POOL_SIZE = 200;
   const particlePool = [];
   const sharedParticleGeo = new THREE.BoxGeometry(1, 1, 1);
-  const sharedDebrisGeo = new THREE.BoxGeometry(0.65, 0.45, 0.65);
-  const sharedProjGeo = new THREE.BoxGeometry(0.14, 0.14, 1.5);
-  const sharedMissileGeo = new THREE.CylinderGeometry(0.08, 0.08, 0.72, 6).rotateX(Math.PI / 2);
+  const sharedDebrisGeo = new THREE.BoxGeometry(0.75, 0.5, 0.75);
+  const sharedBeamGeo = new THREE.BoxGeometry(0.28, 0.28, 1.7);
+  const sharedPlateGeo = new THREE.BoxGeometry(1.15, 0.18, 0.9);
+  const sharedProjGeo = new THREE.BoxGeometry(0.16, 0.16, 2.8);
+  const sharedMissileGeo = new THREE.CylinderGeometry(0.13, 0.16, 1.25, 6).rotateX(Math.PI / 2);
+  const sharedFlareGeo = new THREE.ConeGeometry(0.18, 0.85, 6).rotateX(-Math.PI / 2);
+  const sharedArtilleryGeo = new THREE.SphereGeometry(0.32, 8, 6);
+  const makeMissileMesh = (col = 0xe4eaed, artillery = false) => {
+    const g = new THREE.Group();
+    if (artillery) {
+      g.add(new THREE.Mesh(sharedArtilleryGeo, new THREE.MeshBasicMaterial({ color: 0xffb84d })));
+      const tail = new THREE.Mesh(sharedFlareGeo, new THREE.MeshBasicMaterial({ color: 0xff6b22 }));
+      tail.position.z = -0.55; g.add(tail);
+    } else {
+      g.add(new THREE.Mesh(sharedMissileGeo, new THREE.MeshBasicMaterial({ color: col })));
+      const flare = new THREE.Mesh(sharedFlareGeo, new THREE.MeshBasicMaterial({ color: 0xff9a36 }));
+      flare.position.z = -0.9; g.add(flare);
+    }
+    return g;
+  };
 
   function initParticlePool() {
     for (let i = 0; i < POOL_SIZE; i++) {
@@ -339,24 +358,31 @@ window.IronfallEngine = (() => {
     return new THREE.Vector3(x, world.getTerrainHeight(x, z), z);
   }
 
+  function randomLoadoutFor() {
+    const pick = arr => arr[Math.floor(Math.random() * arr.length)].id;
+    return { weaponR: pick(C().WEAPONS), weaponL: pick(C().WEAPONS), podR: pick(C().PODS), podL: pick(C().PODS) };
+  }
   function spawnAiUnit(team, slotCfg, spawnPos, faceYaw) {
-    const spec = C().MECHS[slotCfg.mechId] || C().MECHS.kr01;
+    const isRand = slotCfg.mechId === 'random';
+    const pickedId = isRand ? mechIds[Math.floor(Math.random() * mechIds.length)] : slotCfg.mechId;
+    const spec = C().MECHS[pickedId] || C().MECHS.kr01;
+    const lo = isRand ? randomLoadoutFor() : slotCfg;
     const paint = team === 'red' ? '#63483f' : spec.defaultPaint;
     const mech = M().buildMech({
       mechId: spec.id, paint, decal: slotCfg.name.slice(0, 5),
       optic: team === 'red' ? '#df3f3a' : '#4cc9ff',
-      weaponR: slotCfg.weaponR, weaponL: slotCfg.weaponL,
-      podR: slotCfg.podR, podL: slotCfg.podL,
+      weaponR: lo.weaponR, weaponL: lo.weaponL,
+      podR: lo.podR, podL: lo.podL,
       team, weathering: 1
     });
     mech.root.position.copy(spawnPos);
     mech.root.rotation.y = faceYaw;
     scene.add(mech.root);
 
-    const wR = C().WEAPONS.find(w => w.id === slotCfg.weaponR) || C().WEAPONS[0];
-    const wL = C().WEAPONS.find(w => w.id === slotCfg.weaponL) || C().WEAPONS[1];
-    const pR = C().PODS.find(p => p.id === slotCfg.podR) || C().PODS[0];
-    const pL = C().PODS.find(p => p.id === slotCfg.podL) || C().PODS[1];
+    const wR = C().WEAPONS.find(w => w.id === lo.weaponR) || C().WEAPONS[0];
+    const wL = C().WEAPONS.find(w => w.id === lo.weaponL) || C().WEAPONS[1];
+    const pR = C().PODS.find(p => p.id === lo.podR) || C().PODS[0];
+    const pL = C().PODS.find(p => p.id === lo.podL) || C().PODS[1];
     const baseHp = 180 + spec.stats.armor * 2.2;
 
     aiUnits.push({
@@ -388,9 +414,14 @@ window.IronfallEngine = (() => {
     playerMech.applyDamageVisuals(player.limbs);
     playerMech.root.rotation.set(0, 0, 0);
 
-    remoteUnit = null; remotes = {}; myNetId = opts.myId; gameType = opts.gameType === 'hp' ? 'hp' : 'dm'; overSent = false; hpClock = 0; killerId = null; player.res = fullReserve(); mpScore = { blue: 0, red: 0 }; mpRound++;
+    remoteUnit = null; remotes = {}; myNetId = opts.myId;
+    gameType = ['dm', 'hp', 'cap'].includes(opts.gameType) ? opts.gameType : (matchMode === 'skirmish' ? skirmishCfg.mode : 'dm');
+    matchScoreLimit = Number.isFinite(Number(opts.scoreLimit)) ? Number(opts.scoreLimit) : (matchMode === 'skirmish' ? skirmishCfg.scoreLimit : (gameType === 'cap' ? 100 : gameType === 'hp' ? 30 : 20));
+    overSent = false; hpClock = 0; capClock = 0; killerId = null; player.res = fullReserve(); mpScore = { blue: 0, red: 0 }; mpRound++;
+    waitingToSpawn = !!opts.waitForSpawn;
+    if (document.getElementById('cap-strip')) document.getElementById('cap-strip').style.display = gameType === 'cap' ? 'flex' : 'none';
     if (document.getElementById('dm-score')) document.getElementById('dm-score').remove();
-    if (opts.mode === 'multiplayer') scoreBoard();
+    if (opts.mode === 'multiplayer' || opts.mode === 'skirmish') scoreBoard();
     if (matchMode === 'multiplayer') {
       mpTeam = opts.localTeam === 'red' ? 'red' : 'blue';
       // Wide-open unobstructed 44m duel lane on all 5 maps
@@ -496,7 +527,7 @@ window.IronfallEngine = (() => {
   function setMode(next) {
     mode = next;
     if (next !== 'playing' && document.pointerLockElement) document.exitPointerLock?.();
-    if (next === 'menu' || next === 'select' || next === 'customize') {
+    if (next === 'menu' || next === 'select' || next === 'customize' || next === 'skirmish') {
       playerMech.root.position.set(0, 0, 0);
       playerMech.root.rotation.set(0, 0, 0);
       playerMech.torsoPivot.rotation.set(0, 0, 0);
@@ -510,9 +541,10 @@ window.IronfallEngine = (() => {
         const old = debris.shift();
         scene.remove(old.mesh);
       }
-      const m = new THREE.Mesh(sharedDebrisGeo, new THREE.MeshBasicMaterial({ color }));
-      m.position.copy(pos);
-      m.scale.setScalar(scale * (0.6 + Math.random() * 0.8));
+      const pickGeo = i % 3 === 0 ? sharedPlateGeo : i % 3 === 1 ? sharedBeamGeo : sharedDebrisGeo;
+      const m = new THREE.Mesh(pickGeo, new THREE.MeshStandardMaterial({ color, roughness: 0.82, metalness: 0.25 }));
+      m.position.copy(pos).add(new THREE.Vector3((Math.random() - 0.5) * 1.6, Math.random() * 1.2, (Math.random() - 0.5) * 1.6));
+      m.scale.setScalar(scale * (0.65 + Math.random() * 0.9));
       scene.add(m);
       debris.push({
         mesh: m,
@@ -693,6 +725,8 @@ window.IronfallEngine = (() => {
       spawnDebris(u.pos.clone().add(new THREE.Vector3(0, 2.2, 0)), 0x3b3532, 10, 1.2);
       addFireEmitter(u.pos.clone().add(new THREE.Vector3(0, 1.5, 0)), 22, 40, 1.15);
       showToast(`${u.name} DESTROYED`);
+      if (matchMode === 'skirmish' && gameType === 'dm') countDeath(u.team);
+      if (matchMode === 'skirmish' && gameType !== 'dm') setTimeout(() => { if (!matchOver && u.mech) { u.alive = true; u.hp = u.maxHp; u.limbs = makeFreshLimbs(); u.fallAngle = 0; u.mech.root.rotation.x = 0; const sp = spawnSpreadPos(u.team, Math.floor(Math.random() * 5), 5); u.pos.copy(sp); u.mech.root.position.copy(sp); u.mech.applyDamageVisuals(u.limbs); } }, 4500);
       checkMatchOutcome();
     }
   }
@@ -705,21 +739,26 @@ window.IronfallEngine = (() => {
     if (matchMode === 'skirmish' && ownerTeam !== skirmishCfg.team && player.pos.distanceTo(pos) < radius + 2.8) applyDamageToPlayer(dmg * 0.7);
   }
 
-  let mpScore = { blue: 0, red: 0 }, mpRound = 0;
+  let mpScore = { blue: 0, red: 0 }, mpRound = 0, matchScoreLimit = 20, capClock = 0, capMeshes = [], waitingToSpawn = false;
+  function modeLabel() {
+    const lim = matchScoreLimit === 0 ? '∞' : matchScoreLimit;
+    return gameType === 'hp' ? `HARDLINE ${lim}` : gameType === 'cap' ? `CAPTURE ${lim}` : `DEATHMATCH ${lim}`;
+  }
   function scoreBoard(text) {
     let d = document.getElementById('dm-score');
     if (!d) {
       d = document.createElement('div'); d.id = 'dm-score';
-      d.style.cssText = 'position:absolute;left:50%;top:8px;transform:translateX(-50%);font:bold 18px monospace;color:#fff;text-shadow:0 0 6px #000;pointer-events:none;white-space:nowrap';
+      d.style.cssText = 'position:absolute;left:50%;top:8px;transform:translateX(-50%);font:bold 16px monospace;color:#fff;text-shadow:0 0 6px #000;pointer-events:none;white-space:nowrap;z-index:15';
       document.getElementById('screen-hud').appendChild(d);
     }
-    d.textContent = text || `BLUE ${mpScore.blue}  |  ${gameType === 'hp' ? 'HARDPOINT 30' : 'KILLS 20'}  |  ${mpScore.red} RED`;
+    d.textContent = text || `BLUE ${mpScore.blue}  |  ${modeLabel()}  |  ${mpScore.red} RED`;
   }
   function countDeath(team) {
-    if (matchMode !== 'multiplayer' || matchOver || gameType === 'hp') return;
+    if ((matchMode !== 'multiplayer' && matchMode !== 'skirmish') || matchOver || gameType !== 'dm') return;
     const winner = team === 'blue' ? 'red' : 'blue';
     mpScore[winner]++; scoreBoard();
-    if (mpScore[winner] >= 20) { matchOver = true; onMatchEnd?.(winner === mpTeam ? 'VICTORY' : 'DEFEAT'); }
+    const myT = matchMode === 'multiplayer' ? mpTeam : skirmishCfg.team;
+    if (matchScoreLimit > 0 && mpScore[winner] >= matchScoreLimit) { matchOver = true; onMatchEnd?.(winner === myT ? 'VICTORY' : 'DEFEAT'); }
   }
   function checkTeams() {
     if (matchMode !== 'multiplayer' || matchOver) return;
@@ -767,7 +806,7 @@ window.IronfallEngine = (() => {
   }
 
   function checkMatchOutcome() {
-    if (matchMode !== 'skirmish' || matchOver) return;
+    if (matchMode !== 'skirmish' || matchOver || gameType !== 'dm' || matchScoreLimit === 0) return;
     const myTeam = skirmishCfg.team;
     const enemyTeam = myTeam === 'blue' ? 'red' : 'blue';
     const myAlive = (player.alive ? 1 : 0) + aiUnits.filter(u => u.team === myTeam && u.alive).length;
@@ -845,7 +884,7 @@ window.IronfallEngine = (() => {
 
     for (let i = 0; i < salvo; i++) {
       const sp = new THREE.Vector3(); lps[i % lps.length].getWorldPosition(sp);
-      const mesh = new THREE.Mesh(sharedMissileGeo, new THREE.MeshBasicMaterial({ color: pod.direct ? 0x62ecff : 0xe4eaed }));
+      const mesh = pod.direct ? new THREE.Mesh(sharedMissileGeo, new THREE.MeshBasicMaterial({ color: 0x62ecff })) : makeMissileMesh(0xe4eaed, !!pod.artillery);
       mesh.position.copy(sp); scene.add(mesh);
       if (pod.direct) {
         const dVel = getAimDir(sp).multiplyScalar(pod.speed);
@@ -854,11 +893,11 @@ window.IronfallEngine = (() => {
           mpCallbacks.onFire({ origin: [sp.x, sp.y, sp.z], vel: [dVel.x, dVel.y, dVel.z], color: 0x62ecff, damage: pod.damage, splash: pod.splash });
         }
       } else {
-        const mVel = new THREE.Vector3((Math.random() - 0.5) * 6 + aimDir.x * 18, 13 + Math.random() * 5, (Math.random() - 0.5) * 6 + aimDir.z * 18);
+        const mVel = new THREE.Vector3((Math.random() - 0.5) * 6 + aimDir.x * (pod.artillery ? 12 : 18), (pod.artillery ? 29 : 14) + Math.random() * 5, (Math.random() - 0.5) * 6 + aimDir.z * (pod.artillery ? 12 : 18));
         const mTarget = aimPt.clone().add(new THREE.Vector3((Math.random() - 0.5) * 5, 0, (Math.random() - 0.5) * 5));
         missiles.push({
           mesh, pos: sp, ownerTeam, vel: mVel, target: mTarget,
-          speed: pod.speed, damage: pod.damage, splash: pod.splash, smokeCloud: !!pod.smokeCloud, age: 0, life: 5.5, smokeTimer: 0
+          speed: pod.speed, damage: pod.damage, splash: pod.splash, artillery: !!pod.artillery, smokeCloud: !!pod.smokeCloud, age: 0, life: pod.artillery ? 7.5 : 5.5, smokeTimer: 0
         });
         if (matchMode === 'multiplayer' && mpCallbacks?.onFire) {
           mpCallbacks.onFire({ missile: true, origin: [sp.x, sp.y, sp.z], vel: [mVel.x, mVel.y, mVel.z], target: [mTarget.x, mTarget.y, mTarget.z], speed: pod.speed, damage: pod.damage, splash: pod.splash, smokeCloud: !!pod.smokeCloud });
@@ -882,12 +921,54 @@ window.IronfallEngine = (() => {
     if (matchMode !== 'multiplayer' || matchOver || !sc) return;
     mpScore = { blue: sc.blue, red: sc.red };
     if (player.alive) scoreBoard();
-    const limit = gameType === 'hp' ? 30 : 20;
-    const winner = mpScore.blue >= limit ? 'blue' : mpScore.red >= limit ? 'red' : null;
+    const limit = matchScoreLimit;
+    const winner = limit > 0 ? (mpScore.blue >= limit ? 'blue' : mpScore.red >= limit ? 'red' : null) : null;
     if (winner) { matchOver = true; onMatchEnd?.(winner === mpTeam ? 'VICTORY' : 'DEFEAT'); }
   }
+  function captureABC(dt) {
+    const on = (matchMode === 'multiplayer' || matchMode === 'skirmish') && gameType === 'cap';
+    const strip = document.getElementById('cap-strip');
+    if (strip) strip.style.display = on ? 'flex' : 'none';
+    if (!on) { capMeshes.forEach(c => { c.ring.visible = false; }); return; }
+    const pts = world.capturePoints || [{ id: 'A', x: -58, z: 54 }, { id: 'B', x: 0, z: 0 }, { id: 'C', x: 58, z: -54 }];
+    if (!capMeshes.length) {
+      pts.forEach(p => {
+        const ring = new THREE.Mesh(new THREE.CylinderGeometry(11, 11, 1.8, 32, 1, true), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.52, side: THREE.DoubleSide, depthWrite: false }));
+        ring.position.set(p.x, Math.max(0, world.getTerrainHeight(p.x, p.z)) + 0.9, p.z);
+        scene.add(ring);
+        capMeshes.push({ id: p.id, x: p.x, z: p.z, ring, owner: null });
+      });
+    }
+    const myT = matchMode === 'multiplayer' ? mpTeam : skirmishCfg.team;
+    const allUnits = [...aiUnits, ...(player.alive && !waitingToSpawn ? [{ alive: true, team: myT, pos: player.pos }] : [])];
+    let blueOwned = 0, redOwned = 0;
+    capMeshes.forEach(cm => {
+      cm.ring.visible = true;
+      cm.ring.position.set(cm.x, Math.max(0, world.getTerrainHeight(cm.x, cm.z)) + 0.9, cm.z);
+      const present = new Set(allUnits.filter(u => u.alive && Math.hypot(u.pos.x - cm.x, u.pos.z - cm.z) < 12).map(u => u.team));
+      if (present.size === 1) cm.owner = [...present][0];
+      const contested = present.size > 1;
+      cm.ring.material.color.setHex(contested ? 0xffd040 : cm.owner === 'blue' ? 0x3aa0ff : cm.owner === 'red' ? 0xff5040 : 0xffffff);
+      const b = document.getElementById(`cap-badge-${cm.id}`);
+      if (b) { b.className = 'cap-badge' + (contested ? ' contested' : cm.owner ? ' ' + cm.owner : ''); }
+      if (cm.owner === 'blue') blueOwned++; else if (cm.owner === 'red') redOwned++;
+    });
+    if (matchOver) return;
+    if (matchMode === 'multiplayer' && !mpCallbacks?.isHost?.()) return;
+    capClock += dt;
+    if (capClock >= 1) {
+      capClock = 0;
+      const sc = { blue: mpScore.blue + blueOwned, red: mpScore.red + redOwned };
+      if (sc.blue !== mpScore.blue || sc.red !== mpScore.red) {
+        if (matchMode === 'multiplayer') { mpCallbacks.onScore(sc); applyScore(sc); }
+        else { mpScore = sc; scoreBoard(); if (matchScoreLimit > 0 && (mpScore.blue >= matchScoreLimit || mpScore.red >= matchScoreLimit)) { matchOver = true; onMatchEnd?.((mpScore.blue >= matchScoreLimit ? 'blue' : 'red') === myT ? 'VICTORY' : 'DEFEAT'); } }
+      }
+    }
+  }
+
   function hardpoint(dt) {
-    const on = matchMode === 'multiplayer' && gameType === 'hp';
+    captureABC(dt);
+    const on = (matchMode === 'multiplayer' || matchMode === 'skirmish') && gameType === 'hp';
     if (zone) zone.visible = on;
     if (!on || matchOver) return;
     if (!zone) {
@@ -896,15 +977,18 @@ window.IronfallEngine = (() => {
     }
     const inside = u => u.alive && Math.hypot(u.pos.x, u.pos.z - 44) < 10;
     const teams = new Set(Object.values(remotes).filter(inside).map(u => u.team));
-    if (inside(player)) teams.add(mpTeam);
+    const myT = matchMode === 'multiplayer' ? mpTeam : skirmishCfg.team;
+    if (matchMode === 'skirmish') aiUnits.filter(inside).forEach(u => teams.add(u.team));
+    if (player.alive && !waitingToSpawn && inside(player)) teams.add(myT);
     const holder = teams.size === 1 ? [...teams][0] : null;
     zone.material.color.setHex(holder === 'blue' ? 0x3aa0ff : holder === 'red' ? 0xff5040 : teams.size ? 0xffd040 : 0xffffff);
-    if (!mpCallbacks?.isHost?.()) return;
+    if (matchMode === 'multiplayer' && !mpCallbacks?.isHost?.()) return;
     hpClock = holder ? hpClock + dt : 0;
     if (hpClock >= 1) {
       hpClock = 0;
       const sc = { ...mpScore, [holder]: mpScore[holder] + 1 };
-      mpCallbacks.onScore(sc); applyScore(sc);
+      if (matchMode === 'multiplayer') { mpCallbacks.onScore(sc); applyScore(sc); }
+      else { mpScore = sc; scoreBoard(); if (matchScoreLimit > 0 && mpScore[holder] >= matchScoreLimit) { matchOver = true; onMatchEnd?.(holder === myT ? 'VICTORY' : 'DEFEAT'); } }
     }
   }
 
@@ -1103,7 +1187,7 @@ window.IronfallEngine = (() => {
         const lps = isR ? u.mech.launchPointsR : u.mech.launchPointsL;
         for (let s = 0; s < Math.min(salvo, 2); s++) {
           const sp = new THREE.Vector3(); lps[s % lps.length].getWorldPosition(sp);
-          const mesh = new THREE.Mesh(sharedMissileGeo, new THREE.MeshBasicMaterial({ color: u.team === 'red' ? 0xff9b6b : 0x8be2f0 }));
+          const mesh = makeMissileMesh(u.team === 'red' ? 0xff9b6b : 0x8be2f0, !!pod.artillery);
           mesh.position.copy(sp); scene.add(mesh);
           missiles.push({
             mesh, pos: sp, ownerTeam: u.team,
@@ -1140,7 +1224,7 @@ window.IronfallEngine = (() => {
     if (player.rldPodL > 0 && (player.rldPodL -= dt) <= 0) player.mslL = player.maxMslL;
 
     let moveF = 0, moveS = 0;
-    if (player.alive) {
+    if (player.alive && !waitingToSpawn) {
       if (keys['KeyW'] || keys['ArrowUp']) moveF += 1;
       if (keys['KeyS'] || keys['ArrowDown']) moveF -= 1;
       if (keys['KeyA'] || keys['ArrowLeft']) moveS -= 1;
@@ -1212,10 +1296,10 @@ window.IronfallEngine = (() => {
       window.IronfallAudio.playFootstep(weight);
     }, legFac);
 
-    if (fireR) { fireHand('R'); if (playerMech.rotaryR) playerMech.rotaryR.rotation.z += dt * 30; }
-    if (fireL) { fireHand('L'); if (playerMech.rotaryL) playerMech.rotaryL.rotation.z += dt * 30; }
-    if (firePodR) firePod('R');
-    if (firePodL) firePod('L');
+    if (!waitingToSpawn && fireR) { fireHand('R'); if (playerMech.rotaryR) playerMech.rotaryR.rotation.z += dt * 30; }
+    if (!waitingToSpawn && fireL) { fireHand('L'); if (playerMech.rotaryL) playerMech.rotaryL.rotation.z += dt * 30; }
+    if (!waitingToSpawn && firePodR) firePod('R');
+    if (!waitingToSpawn && firePodL) firePod('L');
 
     window.IronfallAudio.updateEngine(horizSpeed / (playerMech.spec.runSpeed * speedBoost), true);
 
@@ -1279,9 +1363,9 @@ window.IronfallEngine = (() => {
     for (let i = missiles.length - 1; i >= 0; i--) {
       const m = missiles[i]; m.age += dt; m.life -= dt; m.smokeTimer -= dt;
       const toT = m.target.clone().sub(m.pos).normalize();
-      if (m.age > 0.22) m.vel.lerp(toT.multiplyScalar(m.speed), Math.min(1, dt * 4.5)); else m.vel.y -= 9 * dt;
+      if (m.artillery) { m.vel.y -= 18 * dt; if (m.age > 0.35) { const flat = toT.clone(); flat.y = 0; if (flat.lengthSq() > 0.01) m.vel.lerp(new THREE.Vector3(flat.x * m.speed, m.vel.y, flat.z * m.speed), Math.min(1, dt * 1.4)); } } else if (m.age > 0.22) m.vel.lerp(toT.multiplyScalar(m.speed), Math.min(1, dt * 4.5)); else m.vel.y -= 9 * dt;
       m.pos.addScaledVector(m.vel, dt); m.mesh.position.copy(m.pos); m.mesh.lookAt(m.pos.clone().add(m.vel));
-      if (m.smokeTimer <= 0) { m.smokeTimer = 0.055; spawnParticle(m.pos.clone(), new THREE.Vector3(0, 0.5, 0), 0xcfd4d6, 0.34, 0.5, 2.2, 0); }
+      if (m.smokeTimer <= 0) { m.smokeTimer = m.artillery ? 0.04 : 0.05; spawnParticle(m.pos.clone(), new THREE.Vector3(0, 0.6, 0), m.artillery ? 0xffb878 : 0xd8dde0, m.artillery ? 0.55 : 0.42, 0.72, 2.5, 0); }
       let boom = m.pos.y <= world.getTerrainHeight(m.pos.x, m.pos.z) || m.life <= 0;
       if (!boom) {
         for (const d of world.destructibles) { if (!d.destroyed && m.pos.distanceTo(d.pos) < d.radius + 1.4) { boom = true; break; } }
@@ -1468,34 +1552,108 @@ window.IronfallEngine = (() => {
     renderer.render(scene, camera);
   }
 
-  // v2.2: rival mech duelling yours behind the main menu
-  let rival = null, rivalT = 0, shotT = 0;
+  // v3.0: LIVE 10v10 UNLIMITED WAR behind Main Menu & Multiplayer screens
+  const bgWarUnits = [];
+  let bgWarBuilt = false, bgWarCamT = 0, bgWarShotAccum = 0;
+  function spawnBgWarUnit(team, idx) {
+    const id = mechIds[(idx + (team === 'red' ? 3 : 0)) % mechIds.length];
+    const spec = C().MECHS[id] || C().MECHS.kr01;
+    const mech = M().buildMech({
+      mechId: spec.id, team,
+      paint: team === 'red' ? '#6c4036' : spec.defaultPaint,
+      optic: team === 'red' ? '#ff5f52' : '#56e6ff',
+      decal: team === 'red' ? `R${idx}` : `B${idx}`,
+      ...spec.defaultLoadout
+    });
+    const x = (team === 'blue' ? -46 : 46) + (Math.random() - 0.5) * 28;
+    const z = (idx - 4.5) * 11 + (Math.random() - 0.5) * 8;
+    const y = Math.max(0, world.getTerrainHeight(x, z));
+    mech.root.position.set(x, y, z);
+    mech.root.rotation.y = team === 'blue' ? Math.PI / 2 : -Math.PI / 2;
+    scene.add(mech.root);
+    return { team, idx, mech, spec, pos: new THREE.Vector3(x, y, z), hp: 100, alive: true, respawn: 0, shotCd: 0.4 + Math.random() * 1.4, phase: Math.random() * Math.PI * 2, mslCd: 2.5 + Math.random() * 4.5 };
+  }
   function menuBattle(dt) {
-    const on = !!document.getElementById('screen-menu')?.classList.contains('active') && playerMech;
-    if (rival) rival.root.visible = !!on;
-    if (!on) return;
-    if (!rival) {
-      const spec = C().MECHS.kr01;
-      rival = M().buildMech({ mechId: spec.id, team: 'red', paint: '#9e5348', optic: '#ff5f52', decal: 'FOE', ...spec.defaultLoadout });
-      scene.add(rival.root);
+    const warOn = ['screen-menu', 'screen-mp', 'screen-mp-host', 'screen-mp-join', 'screen-mp-lobby']
+      .some(id => document.getElementById(id)?.classList.contains('active'));
+    if (playerMech) {
+      const showOwn = !warOn;
+      if (mode !== 'playing') playerMech.root.visible = showOwn;
     }
-    const me = playerMech.root.position;
-    {
-      const f = new THREE.Vector3(); camera.getWorldDirection(f); f.y = 0; f.normalize();
-      rival.root.position.copy(me).addScaledVector(f, 1).add(new THREE.Vector3(-f.z, 0, f.x).multiplyScalar(8.5));
-      rival.root.rotation.y = Math.atan2(rival.root.position.x - me.x, rival.root.position.z - me.z);
+    if (warOn && !bgWarBuilt) {
+      bgWarBuilt = true;
+      for (let i = 0; i < 10; i++) { bgWarUnits.push(spawnBgWarUnit('blue', i)); bgWarUnits.push(spawnBgWarUnit('red', i)); }
     }
-    rivalT += dt; shotT -= dt;
-    if (shotT <= 0) {
-      shotT = 0.12;
-      const mine = Math.floor(rivalT / 1.5) % 2 === 0;
-      const from = (mine ? me : rival.root.position).clone(), to = (mine ? rival.root.position : me).clone();
-      from.y += 3.2; to.y += 3;
-      const v = to.sub(from).normalize();
-      from.addScaledVector(v, 2.4);
-      spawnParticle(from, v.clone().multiplyScalar(45), 0xffc040, 0.3, 0.3, 1, 0);
-      spawnParticle(from, new THREE.Vector3(), 0xfff2a8, 0.9, 0.07, 2.5, 0);
-    }
+    bgWarUnits.forEach(u => { u.mech.root.visible = warOn; });
+    if (!warOn) return;
+
+    bgWarCamT += dt * 0.08;
+    // Cinematic sweeping wide war camera (keeps left side open for MWII menu)
+    camera.position.set(Math.sin(bgWarCamT) * 28 - 10, 26 + Math.sin(bgWarCamT * 1.3) * 4, 88 + Math.cos(bgWarCamT) * 16);
+    camera.lookAt(8, 5, 0);
+
+    bgWarUnits.forEach(u => {
+      if (!u.alive) {
+        u.respawn -= dt;
+        u.mech.root.rotation.x = Math.min(Math.PI / 2.2, u.mech.root.rotation.x + dt * 1.5);
+        if (u.respawn <= 0) {
+          u.alive = true; u.hp = 100; u.mech.root.rotation.x = 0;
+          u.pos.set((u.team === 'blue' ? -52 : 52) + (Math.random() - 0.5) * 24, 0, (u.idx - 4.5) * 11 + (Math.random() - 0.5) * 10);
+          u.pos.y = Math.max(0, world.getTerrainHeight(u.pos.x, u.pos.z));
+          u.mech.root.position.copy(u.pos);
+        }
+        return;
+      }
+      u.phase += dt * 0.85;
+      const moveX = (u.team === 'blue' ? 1 : -1) * Math.sin(u.phase * 0.7) * 2.2;
+      const moveZ = Math.cos(u.phase) * 3.4;
+      u.pos.x += moveX * dt; u.pos.z += moveZ * dt;
+      u.pos.x = THREE.MathUtils.clamp(u.pos.x, u.team === 'blue' ? -68 : 12, u.team === 'blue' ? -12 : 68);
+      u.pos.z = THREE.MathUtils.clamp(u.pos.z, -65, 65);
+      u.pos.y = Math.max(0, world.getTerrainHeight(u.pos.x, u.pos.z));
+      u.mech.root.position.copy(u.pos);
+      const yawTarget = u.team === 'blue' ? Math.PI / 2 + Math.sin(u.phase) * 0.25 : -Math.PI / 2 + Math.sin(u.phase) * 0.25;
+      u.mech.root.rotation.y = yawTarget;
+      u.mech.updateAnimation(dt, Math.hypot(moveX, moveZ), u.spec.runSpeed, true, false);
+
+      u.shotCd -= dt;
+      if (u.shotCd <= 0) {
+        u.shotCd = 0.55 + Math.random() * 1.1;
+        const foes = bgWarUnits.filter(f => f.alive && f.team !== u.team);
+        if (foes.length) {
+          const foe = foes[Math.floor(Math.random() * foes.length)];
+          const from = u.pos.clone().add(new THREE.Vector3(0, 3.0, 0));
+          const to = foe.pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 3, 2.6, (Math.random() - 0.5) * 3));
+          const dir = to.sub(from).normalize();
+          const pm = new THREE.Mesh(sharedProjGeo, new THREE.MeshBasicMaterial({ color: u.team === 'red' ? 0xff7b4d : 0x67d0ff }));
+          pm.position.copy(from); pm.lookAt(from.clone().add(dir)); scene.add(pm);
+          projectiles.push({ mesh: pm, pos: from, vel: dir.multiplyScalar(115), damage: 0, splash: 0, ownerTeam: u.team, life: 1.1, visualOnly: true });
+          foe.hp -= 16 + Math.random() * 14;
+          if (foe.hp <= 0) {
+            foe.alive = false; foe.respawn = 2.6 + Math.random() * 1.8;
+            spawnExplosion(foe.pos.clone().add(new THREE.Vector3(0, 2.2, 0)), 1.35);
+            spawnDebris(foe.pos.clone().add(new THREE.Vector3(0, 2.0, 0)), 0x45494c, 6, 1.0);
+          }
+        }
+      }
+      u.mslCd -= dt;
+      if (u.mslCd <= 0) {
+        u.mslCd = 4.5 + Math.random() * 6.0;
+        const foes = bgWarUnits.filter(f => f.alive && f.team !== u.team);
+        if (foes.length) {
+          const foe = foes[Math.floor(Math.random() * foes.length)];
+          const from = u.pos.clone().add(new THREE.Vector3(0, 4.0, 0));
+          const isArt = Math.random() < 0.35;
+          const mm = makeMissileMesh(u.team === 'red' ? 0xffa060 : 0x8be2ff, isArt);
+          mm.position.copy(from); scene.add(mm);
+          missiles.push({
+            mesh: mm, pos: from, ownerTeam: u.team,
+            vel: new THREE.Vector3((Math.random() - 0.5) * 6, isArt ? 28 : 14, (Math.random() - 0.5) * 6),
+            target: foe.pos.clone(), speed: isArt ? 38 : 50, damage: 0, splash: 5.0, artillery: isArt, smokeCloud: false, age: 0, life: 4.5, smokeTimer: 0
+          });
+        }
+      }
+    });
   }
 
   // v2.6 hangar preview: turntable, spotlight, mech framed beside the panel
@@ -1539,7 +1697,8 @@ window.IronfallEngine = (() => {
       gfxSettings.scale = 1.25; gfxSettings.shadows = 'high'; gfxSettings.effects = 'high'; gfxSettings.particleDensity = 1.2;
     }
     if (renderer) {
-      renderer.setPixelRatio(Math.max(0.5, Math.min(dpr, 'ontouchstart' in window ? 1 : 1.5) * gfxSettings.scale));
+      const capDpr = gfxSettings.resMode === 'max' ? (window.devicePixelRatio || 2) : gfxSettings.resMode === 'high' ? Math.min(dpr, 1.5) : Math.min(dpr, 'ontouchstart' in window ? 1.0 : 1.25);
+      renderer.setPixelRatio(Math.max(0.5, capDpr * gfxSettings.scale));
       renderer.shadowMap.enabled = gfxSettings.shadows !== 'off';
       renderer.setSize(window.innerWidth, window.innerHeight);
     }
@@ -1590,6 +1749,16 @@ window.IronfallEngine = (() => {
     },
     applyScore,
     getScore: () => ({ ...mpScore }),
+    completeMpSpawn: () => { waitingToSpawn = false; showToast('DEPLOYED'); },
+    isWaitingToSpawn: () => waitingToSpawn,
+    randomizeRoster: (team) => {
+      const list = team === 'blue' ? skirmishCfg.allyRoster : skirmishCfg.enemyRoster;
+      for (let i = 0; i < list.length; i++) {
+        const id = mechIds[Math.floor(Math.random() * mechIds.length)];
+        const lo = randomLoadoutFor();
+        list[i] = { ...list[i], mechId: id, ...lo };
+      }
+    },
     addPlayer: pl => { if (matchMode === 'multiplayer' && !matchOver && pl && !remotes[pl.id]) { addRemote(pl); showToast(`${pl.callsign} JOINED`); } },
     applyRemoteState: (msg) => {
       remoteUnit = remotes[msg?.from];
@@ -1635,7 +1804,7 @@ window.IronfallEngine = (() => {
       const origin = new THREE.Vector3(msg.origin[0], msg.origin[1], msg.origin[2]);
       const vel = new THREE.Vector3(msg.vel[0], msg.vel[1], msg.vel[2]);
       if (msg.missile && Array.isArray(msg.target)) {
-        const mesh = new THREE.Mesh(sharedMissileGeo, new THREE.MeshBasicMaterial({ color: 0xe4eaed }));
+        const mesh = makeMissileMesh(0xe4eaed, !!msg.artillery);
         mesh.position.copy(origin); scene.add(mesh);
         missiles.push({
           mesh, pos: origin, ownerTeam: remoteUnit.team, vel,
