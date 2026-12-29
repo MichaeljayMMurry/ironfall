@@ -103,7 +103,7 @@ window.IronfallWorld = (() => {
       stripe.position.set(0, -0.04, sz + (sz > 0 ? -15 : 15)); worldRoot.add(stripe);
     });
     const road = new THREE.Mesh(new THREE.BoxGeometry(12, 0.18, 390), new THREE.MeshStandardMaterial({ map: T().makeConcreteTexture(2, 24), color: mapId === 'snow' ? 0x62707a : 0x5c6268, roughness: 0.95 }));
-    road.position.set(0, 0.02, 0); road.receiveShadow = true; worldRoot.add(road);
+    road.position.set(0, 0.08, 0); road.receiveShadow = true; worldRoot.add(road);
 
     function reg(obj, worldPos, radius, hp, kind = 'structure', colRadius = 0, mechRef = null) {
       const e = { obj, baseY: obj.position.y, pos: worldPos.clone(), radius, hp, maxHp: hp, kind, destroyed: false, collapseProg: 0, wobble: 0, fallAngle: 0, fallAxis: Math.random() * Math.PI * 2, collider: null, mechRef, rubbleMesh: null };
@@ -116,6 +116,8 @@ window.IronfallWorld = (() => {
       const y = getTerrainHeight(x, z, mapId);
       const g = new THREE.Group(); g.position.set(x, y, z);
       const mat = new THREE.MeshStandardMaterial({ map: T().makeArmorTexture('#' + colorHex.toString(16), 1, '', 'none'), roughness: 0.84, metalness: 0.18 });
+      const plinth = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, 3.0, d + 0.3), darkMetalMat);
+      plinth.position.y = -1.45; plinth.receiveShadow = true; g.add(plinth);
       const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
       body.position.y = h / 2; body.castShadow = true; body.receiveShadow = true; g.add(body);
       if (pitched) {
@@ -135,6 +137,8 @@ window.IronfallWorld = (() => {
     function addSilo(x, z, r = 2.8, h = 9.5) {
       const y = getTerrainHeight(x, z, mapId);
       const grp = new THREE.Group(); grp.position.set(x, y, z);
+      const plinth = new THREE.Mesh(new THREE.CylinderGeometry(r + 0.3, r + 0.5, 2.8, 12), darkMetalMat);
+      plinth.position.y = -1.35; grp.add(plinth);
       const body = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 14), lightMetalMat.clone());
       body.position.y = h / 2; body.castShadow = true; body.receiveShadow = true; grp.add(body);
       grp.add(new THREE.Mesh(new THREE.SphereGeometry(r, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), lightMetalMat.clone()).translateY(h));
@@ -179,7 +183,7 @@ window.IronfallWorld = (() => {
       // Bridge span across central ravine road
       const bridge = new THREE.Mesh(new THREE.BoxGeometry(20, 1.4, 24), concreteMat);
       bridge.position.set(0, 0.7, 0); bridge.receiveShadow = true; worldRoot.add(bridge);
-      reg(bridge, new THREE.Vector3(0, 0.7, 0), 10, 220, 'structure', 0);
+      // Bridge kept indestructible so central lane never collapses underground
     } else if (mapId === 'coastal') {
       addBuilding(18, -22, 30, 13, 18, 0x546069, 240);
       addBuilding(42, 22, 16, 9, 14, 0x4b5760, 170);
@@ -200,6 +204,7 @@ window.IronfallWorld = (() => {
 
     // Wind turbines on distant skyline
     [[ -95, -95, 42], [102, -145, 44], [138, 86, 40]].forEach(([tx, tz, th]) => {
+      if (mapId === 'coastal' && tx < -80) tx = 115;
       const y = getTerrainHeight(tx, tz, mapId);
       const base = new THREE.Group(); base.position.set(tx, y, tz);
       base.add(new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.98, th, 10), lightMetalMat).translateY(th / 2));
@@ -208,7 +213,7 @@ window.IronfallWorld = (() => {
         const blade = new THREE.Mesh(new THREE.BoxGeometry(0.45, 12.5, 0.14), lightMetalMat); blade.position.y = 6.2;
         const h = new THREE.Group(); h.rotation.z = (i / 3) * Math.PI * 2; h.add(blade); rotor.add(h);
       }
-      base.add(rotor); worldRoot.add(base); windTurbines.push({ rotor, speed: 0.45 + Math.random() * 0.2 });
+      base.add(rotor); worldRoot.add(base); colliders.push({ x: tx, z: tz, r: 1.8, active: true }); windTurbines.push({ rotor, speed: 0.45 + Math.random() * 0.2 });
     });
 
     // Trees & Rocks (Biome-matched!)
@@ -237,10 +242,14 @@ window.IronfallWorld = (() => {
     for (let i = 0; i < 36; i++) {
       const a = rand() * Math.PI * 2, d = 54 + rand() * 195, x = Math.cos(a) * d, z = Math.sin(a) * d;
       if (Math.abs(x) < 16 || Math.hypot(x, z - 195) < 50 || Math.hypot(x, z + 195) < 50) continue;
-      const y = getTerrainHeight(x, z, mapId), s = 1.4 + rand() * 2.6;
+      if (mapId === 'coastal' && x < -90) continue;
+      const y = getTerrainHeight(x, z, mapId);
+      if (y < -0.3) continue;
+      const s = 1.4 + rand() * 2.6;
       const rock = new THREE.Mesh(rockGeo, rockMat);
-      rock.position.set(x, y + s * 0.4, z); rock.scale.set(s * 1.2, s * 0.72, s * 1.15);
+      rock.position.set(x, y + s * 0.36, z); rock.scale.set(s * 1.2, s * 0.72, s * 1.15);
       rock.castShadow = true; rock.receiveShadow = true; worldRoot.add(rock);
+      colliders.push({ x, z, r: s * 0.95, active: true });
     }
 
     // Target Practice Mechs (Sandbox)

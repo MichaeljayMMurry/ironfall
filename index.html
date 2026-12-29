@@ -4,8 +4,16 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>IRONFALL // Mechanized Combat</title>
-  <link rel="stylesheet" href="css/hud.css?v=1.6c" />
+  <link rel="stylesheet" href="css/hud.css?v=2.8" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link rel="manifest" href="manifest.json">
+  <style>
+  .menu-nav-btn{border:1px solid #3cf6;border-radius:999px;padding:5px 18px;margin:1px 0;background:#06162acc;box-shadow:0 0 10px #2bd4ff66;text-shadow:0 0 8px #2bd4ff}
+  .menu-nav-btn:hover,.menu-nav-btn.is-primary{border-color:#ff8ad8;box-shadow:0 0 18px #ff6ad0aa}
+  #storm{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}
+  #screen-menu>*:not(#storm){position:relative;z-index:1}
+  </style>
+  <style>#screen-customize{text-shadow:0 1px 4px #000}#screen-customize h1,#screen-customize h2{text-shadow:0 2px 8px #000,0 0 14px #2bd4ff}</style>
 </head>
 <body>
   <canvas id="game-canvas"></canvas>
@@ -16,6 +24,7 @@
 
   <!-- MAIN MENU (CD PROJEKT RED Launcher Style) -->
   <section id="screen-menu" class="screen active">
+    <canvas id="storm"></canvas>
     <div class="menu-top-bar">
       <div class="brand-mark">
         <svg class="brand-emblem" viewBox="0 0 36 36" fill="none">
@@ -24,7 +33,7 @@
           <rect x="16.5" y="15" width="3" height="9" fill="#d4a856"/>
         </svg>
         <div>
-          <div class="brand-sub">IRONFALL // BUILD 1.6</div>
+          <div class="brand-sub">IRONFALL // BUILD 2.8</div>
           <div class="mono" style="font-size:9px;color:#78848e;letter-spacing:0.14em">INDUSTRIAL MECH COMBAT</div>
         </div>
       </div>
@@ -62,6 +71,7 @@
         <button class="opt-btn" data-quick-mech="mf09">MF-09</button>
         <button class="opt-btn" data-quick-mech="drg11">DRG-11</button>
         <button class="opt-btn" data-quick-mech="grf19">GRF-19</button>
+        <button class="opt-btn" data-quick-mech="vz05">VZ-05</button>
       </div>
     </div>
   </section>
@@ -539,6 +549,7 @@
         <button class="opt-btn" data-quick-mech="mf09">MF-09</button>
         <button class="opt-btn" data-quick-mech="drg11">DRG-11</button>
         <button class="opt-btn" data-quick-mech="grf19">GRF-19</button>
+        <button class="opt-btn" data-quick-mech="vz05">VZ-05</button>
       </div>
       <button id="btn-resume" class="tac-btn primary">Resume</button>
       <button id="btn-reset-map" class="tac-btn amber">Reset Sector</button>
@@ -571,12 +582,47 @@
 
   <div id="hud-toast" class="tac-panel-sm"></div>
 
-  <script src="js/textures.js?v=1.6c"></script>
-  <script src="js/catalog.js?v=1.6c"></script>
-  <script src="js/audio.js?v=1.6c"></script>
-  <script src="js/mechs.js?v=1.6c"></script>
-  <script src="js/world.js?v=1.6c"></script>
-  <script src="js/engine.js?v=1.6c"></script>
-  <script src="js/main.js?v=1.6c"></script>
+  <script src="js/textures.js?v=2.8"></script>
+  <script src="js/catalog.js?v=2.8"></script>
+  <script src="js/audio.js?v=2.8"></script>
+  <script src="js/mechs.js?v=2.8"></script>
+  <script src="js/world.js?v=2.8"></script>
+  <script src="js/engine.js?v=2.8"></script>
+  <script src="js/main.js?v=2.8"></script>
+<button id="btn-install" style="display:none;position:fixed;right:16px;bottom:64px;z-index:999;padding:12px 18px;border-radius:999px;border:2px solid #7ff;background:#102030;color:#fff;font-weight:bold;box-shadow:0 0 16px #3cf">Install App</button>
+<script>
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+let installEvt; const ib = document.getElementById('btn-install');
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; ib.style.display = 'block'; });
+ib.onclick = () => { installEvt.prompt(); ib.style.display = 'none'; };
+document.addEventListener('click', () => setTimeout(() => { if (document.getElementById('screen-hud').classList.contains('active')) ib.style.display = 'none'; }, 100));
+</script>
+<script>
+(() => {
+  const c = document.getElementById('storm'), x = c.getContext('2d'), menu = document.getElementById('screen-menu');
+  const drops = Array.from({ length: 180 }, () => [Math.random(), Math.random(), 0.7 + Math.random()]);
+  let flash = 0, last = 0;
+  (function rain(t) {
+    requestAnimationFrame(rain);
+    const dt = Math.min(0.05, (t - last) / 1000 || 0); last = t;
+    if (!menu.classList.contains('active')) return;
+    const w = c.clientWidth, h = c.clientHeight;
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    x.clearRect(0, 0, w, h);
+    x.fillStyle = 'rgba(8,14,34,0.22)'; x.fillRect(0, 0, w, h);
+    x.strokeStyle = 'rgba(180,210,255,0.45)'; x.beginPath();
+    drops.forEach(d => { d[1] = (d[1] + d[2] * dt * 1.4) % 1; d[0] = (d[0] - dt * 0.12 + 1) % 1; x.moveTo(d[0] * w, d[1] * h); x.lineTo(d[0] * w - 3, d[1] * h + 16 * d[2]); });
+    x.stroke();
+    if (flash <= 0 && Math.random() < dt / 5) flash = 0.5;
+    if (flash > 0) {
+      x.fillStyle = `rgba(220,235,255,${flash * 0.6})`; x.fillRect(0, 0, w, h);
+      x.strokeStyle = '#fff'; x.lineWidth = 2; x.beginPath();
+      let bx = w * 0.7, by = 0; x.moveTo(bx, by);
+      while (by < h * 0.55) { bx += (Math.random() - 0.5) * 50; by += 30; x.lineTo(bx, by); }
+      x.stroke(); x.lineWidth = 1; flash -= dt * 2;
+    }
+  })(0);
+})();
+</script>
 </body>
 </html>

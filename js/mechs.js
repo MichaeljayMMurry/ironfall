@@ -221,6 +221,8 @@ window.IronfallMechs = (() => {
       legOpts = { hipX: 1.1, hipY: 2.14, thighW: 0.7, thighH: 1.16, thighD: 0.82, shinW: 0.54, shinH: 1.2, shinD: 0.7, footW: 1.2, footD: 1.56, jointR: 0.32, reverse: true, threeToe: true };
     } else if (spec.id === 'drg11') {
       legOpts = { hipX: 0.92, hipY: 1.88, thighW: 0.56, thighH: 1.0, thighD: 0.68, shinW: 0.46, shinH: 1.04, shinD: 0.58, footW: 0.96, footD: 1.32, jointR: 0.25, reverse: true, threeToe: false };
+    } else if (spec.id === 'vz05') {
+      legOpts = { hipX: 0.82, hipY: 1.72, thighW: 0.48, thighH: 0.92, thighD: 0.58, shinW: 0.4, shinH: 0.96, shinD: 0.5, footW: 0.84, footD: 1.18, jointR: 0.22, reverse: true, threeToe: false };
     } else {
       legOpts = { hipX: 1.18, hipY: 1.98, thighW: 0.84, thighH: 0.98, thighD: 0.88, shinW: 0.76, shinH: 1.02, shinD: 0.82, footW: 1.34, footD: 1.62, jointR: 0.34, reverse: false, threeToe: true };
     }
@@ -294,6 +296,24 @@ window.IronfallMechs = (() => {
       armPivotL.position.set(1.22, 0.78, 0.1);
       podMountR.position.set(-1.32, 1.32, 0.04);
       podMountL.position.set(1.32, 1.32, 0.04);
+    } else if (spec.id === 'vz05') {
+      // VZ-05 Kestrel: compact sleek blue fighter frame with angled dorsal stabilizers & cyan visor
+      torsoPivot.add(meshPlate(1.48, 1.06, 1.46, armorMat, 0, 0.78, 0.08, 0.14, 0, 0, 0.14));
+      torsoPivot.add(meshPlate(1.06, 0.56, 0.72, trimMat, 0, 0.86, 0.72, 0.34, 0, 0, 0.08));
+      torsoPivot.add(meshPlate(0.86, 0.26, 0.36, opticMat, 0, 1.06, 0.86, 0.42, 0, 0, 0.05));
+      torsoPivot.add(box(0.76, 0.08, 0.08, teamMat, 0, 1.32, 0.48));
+      // Twin angled dorsal fighter fins
+      torsoPivot.add(meshPlate(0.14, 1.25, 0.62, armorMat, -0.58, 1.62, -0.46, -0.28, 0, 0.36, 0.03));
+      torsoPivot.add(meshPlate(0.14, 1.25, 0.62, armorMat, 0.58, 1.62, -0.46, -0.28, 0, -0.36, 0.03));
+      headPivot.position.set(0, 1.44, 0.2);
+      headPivot.add(sph(0.28, armorMat, 0, 0, 0, 0.96, 0.68, 1.18));
+      headPivot.add(box(0.3, 0.1, 0.08, opticMat, 0, 0.02, 0.28));
+      shoulderArmorR.add(meshPlate(0.46, 0.64, 0.96, decalMat, -1.02, 1.04, 0.04, 0, 0, 0.18, 0.07));
+      shoulderArmorL.add(meshPlate(0.46, 0.64, 0.96, stripeMat, 1.02, 1.04, 0.04, 0, 0, -0.18, 0.07));
+      armPivotR.position.set(-1.04, 0.72, 0.14);
+      armPivotL.position.set(1.04, 0.72, 0.14);
+      podMountR.position.set(-0.98, 1.28, -0.18);
+      podMountL.position.set(0.98, 1.28, -0.18);
     } else {
       // GRF-19 War Dog: wide angled olive heavy hull + spherical sensor turret dome
       torsoPivot.add(meshPlate(2.48, 1.48, 1.72, armorMat, 0, 1.02, 0, 0, 0, 0, 0.18));
@@ -366,6 +386,7 @@ window.IronfallMechs = (() => {
       recoilR = Math.max(0, recoilR - dt * 5.2); recoilL = Math.max(0, recoilL - dt * 5.2);
       wR.group.position.z = 0.38 - recoilR * 0.3; wL.group.position.z = 0.38 - recoilL * 0.3;
       if (shieldMesh) shieldMesh.rotation.y += dt * 0.35;
+      for (let i = 0; i < rearLegs.length; i++) { const r = rearLegs[i]; r.joints[0].rotation.x = r.gait.hip.rotation.x; r.joints[1].rotation.x = r.gait.knee.rotation.x; r.joints[2].rotation.x = r.gait.foot.rotation.x; }
     }
 
     function applyDamageVisuals(limbs) {
@@ -389,6 +410,35 @@ window.IronfallMechs = (() => {
       else torsoPivot.getWorldPosition(v);
       return v;
     }
+
+    // v2.7 WALKER: GRF-19 becomes a tan four-legged walker
+    const walker = spec.id === 'grf19';
+    const rearLegs = [];
+    if (walker) {
+      if (!cfg.paint || cfg.paint === spec.defaultPaint) { armorMat.color.set('#b59a52'); baseArmorColor.copy(armorMat.color); }
+      [[leftLeg, rightLeg], [rightLeg, leftLeg]].forEach(([own, gait]) => {
+        const rear = own.hip.clone(true);
+        const joints = [rear, rear.children[own.hip.children.indexOf(own.knee)], null];
+        joints[2] = joints[1].children[own.knee.children.indexOf(own.foot)];
+        own.hip.position.z += 1.25; rear.position.z -= 1.25;
+        own.hip.position.x *= 1.35; rear.position.x = own.hip.position.x;
+        root.add(rear);
+        rearLegs.push({ joints, gait });
+      });
+      pelvis.add(meshPlate(2.0, 0.55, 3.4, armorMat, 0, 0.15, 0, 0, 0, 0, 0.18));
+    }
+
+    // v2.0 heavy look: wider body, thicker legs, knee armour, back cannon
+    torsoPivot.scale.set(1.2, 1.06, 1.18);
+    [leftLeg, rightLeg].forEach(l => {
+      l.hip.scale.set(1.3, 1, 1.3);
+      l.knee.add(meshPlate(0.62, 0.7, 0.34, armorMat, 0, -0.1, 0.34, 0, 0, 0, 0.08));
+      l.foot.add(meshPlate(0.9, 0.22, 1.2, darkMat, 0, 0, 0.1, 0, 0, 0, 0.06));
+    });
+    torsoPivot.add(meshPlate(0.7, 0.5, 1.1, armorMat, 0.35, 2.05, -0.3, 0, 0, 0, 0.1));
+    torsoPivot.add(cyl(0.13, 2.1, darkMat, 0.35, 2.1, 1.0, Math.PI / 2));
+    rearLegs.forEach(r => { r.joints[1].add(meshPlate(0.62, 0.7, 0.34, armorMat, 0, -0.1, -0.34, 0, 0, 0, 0.08)); r.joints[2].add(meshPlate(0.9, 0.22, 1.2, darkMat, 0, 0, 0.1, 0, 0, 0, 0.06)); });
+    if (walker) { rearLegs.forEach(r => r.joints[0].scale.set(1.3, 1, 1.3)); torsoPivot.add(cyl(0.2, 2.6, darkMat, -0.3, 2.35, 1.2, Math.PI / 2)); }
 
     return {
       root, spec, torsoPivot, headPivot, armPivotR, armPivotL,

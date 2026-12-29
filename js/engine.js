@@ -8,7 +8,7 @@ window.IronfallEngine = (() => {
   let renderer, scene, camera, world, playerMech, radarCtx, markerCtx;
   let onHudUpdate = null, onMatchEnd = null;
   let rafId = null, lastTime = 0, mode = 'menu', matchMode = 'demo', matchOver = false, currentMapId = 'industrial';
-  let mpTeam = 'blue', mpCallbacks = null, mpStateAccum = 0, remoteUnit = null;
+  let mpTeam = 'blue', mpCallbacks = null, mpStateAccum = 0, addRemote = null, overSent = false, remoteUnit = null, remotes = {}, myNetId = null;
   let camView = 0; // 0: chase, 1: wide, 2: first-person cockpit
 
   let playerConfig = {
@@ -17,7 +17,7 @@ window.IronfallEngine = (() => {
     core: 'balanced', equipment: ['reactive', 'coolant', 'radar']
   };
 
-  const mechIds = ['kr01', 'mf09', 'drg11', 'grf19'];
+  const mechIds = ['kr01', 'mf09', 'drg11', 'grf19', 'vz05'];
   function makeDefaultSlot(team, idx, mechId) {
     const id = mechId || mechIds[idx % mechIds.length];
     const spec = C().MECHS[id];
@@ -114,6 +114,7 @@ window.IronfallEngine = (() => {
   }
 
   function showToast(msg, dur = 1.9) {
+    if (!/DESTROYED|OVERHEAT|LEFT|JOINED/.test(msg)) return;
     const el = document.getElementById('hud-toast');
     if (!el) return;
     el.textContent = msg;
@@ -152,11 +153,11 @@ window.IronfallEngine = (() => {
     radarCtx = document.getElementById('radar-canvas')?.getContext('2d') || null;
     markerCtx = document.getElementById('marker-canvas')?.getContext('2d') || null;
 
-    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: !('ontouchstart' in window), powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 'ontouchstart' in window ? 1 : 1.5));
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.outputEncoding = THREE.sRGBEncoding;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 0.92;
@@ -181,14 +182,14 @@ window.IronfallEngine = (() => {
     });
     scene.add(new THREE.Mesh(new THREE.SphereGeometry(760, 24, 14), skyMat));
 
-    const hemi = new THREE.HemisphereLight(0xc2d2de, 0x3d423b, 0.58);
+    const hemi = new THREE.HemisphereLight(0xeaf4ff, 0x8a8f88, 0.85);
     scene.add(hemi);
     window._ironfallHemi = hemi;
 
     const sun = new THREE.DirectionalLight(0xffe6c4, 1.38);
     sun.position.set(110, 155, 85);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.mapSize.set(1024, 1024);
     sun.shadow.camera.near = 20; sun.shadow.camera.far = 520;
     const sd = 190;
     sun.shadow.camera.left = -sd; sun.shadow.camera.right = sd; sun.shadow.camera.top = sd; sun.shadow.camera.bottom = -sd;
@@ -387,28 +388,37 @@ window.IronfallEngine = (() => {
     playerMech.applyDamageVisuals(player.limbs);
     playerMech.root.rotation.set(0, 0, 0);
 
-    remoteUnit = null;
+    remoteUnit = null; remotes = {}; myNetId = opts.myId; gameType = opts.gameType === 'hp' ? 'hp' : 'dm'; overSent = false; hpClock = 0; killerId = null; player.res = fullReserve(); mpScore = { blue: 0, red: 0 }; mpRound++;
+    if (document.getElementById('dm-score')) document.getElementById('dm-score').remove();
+    if (opts.mode === 'multiplayer') scoreBoard();
     if (matchMode === 'multiplayer') {
       mpTeam = opts.localTeam === 'red' ? 'red' : 'blue';
-      const oppTeam = mpTeam === 'blue' ? 'red' : 'blue';
       // Wide-open unobstructed 44m duel lane on all 5 maps
       const myX = mpTeam === 'blue' ? -22 : 22;
-      const oppX = oppTeam === 'blue' ? -22 : 22;
       const duelZ = 44;
-      player.pos.set(myX, Math.max(0, world.getTerrainHeight(myX, duelZ)), duelZ);
+      const slotZ = i => duelZ + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 7;
+      const slots = { blue: 0, red: 0 };
+      const order = opts.players || [];
+      const zOf = {}; order.forEach(pl => { zOf[pl.id] = slotZ(slots[pl.team]++); });
+      const myZ = zOf[opts.myId] ?? duelZ;
+      player.pos.set(myX, Math.max(0, world.getTerrainHeight(myX, myZ)), myZ);
       // Local mech faces opponent directly across the open apron
       player.yaw = mpTeam === 'blue' ? Math.PI / 2 : -Math.PI / 2;
       player.torsoYaw = mpTeam === 'blue' ? -Math.PI / 2 : Math.PI / 2;
       playerMech.root.visible = true;
       playerMech.headPivot.visible = true;
 
-      const oppSpec = C().MECHS[opts.opponent?.mechId] || C().MECHS.kr01;
+      addRemote = pl => {
+      zOf[pl.id] = zOf[pl.id] ?? duelZ + (Math.random() - 0.5) * 30;
+      const oppTeam = pl.team;
+      const oppX = oppTeam === 'blue' ? -22 : 22;
+      const oppSpec = C().MECHS[pl?.mechId] || C().MECHS.kr01;
       const oppMech = M().buildMech({
         mechId: oppSpec.id,
         team: oppTeam,
         paint: oppTeam === 'blue' ? '#5b7f9e' : '#9e5348',
         optic: oppTeam === 'blue' ? '#58c9b9' : '#ff5f52',
-        decal: (opts.opponent?.callsign || 'RIVAL').slice(0, 4).toUpperCase(),
+        decal: (pl?.callsign || 'RIVAL').slice(0, 4).toUpperCase(),
         weaponR: oppSpec.defaultLoadout.weaponR,
         weaponL: oppSpec.defaultLoadout.weaponL,
         podR: oppSpec.defaultLoadout.podR,
@@ -421,16 +431,16 @@ window.IronfallEngine = (() => {
       ring.position.y = 0.12;
       oppMech.root.add(ring);
 
-      const oppPos = new THREE.Vector3(oppX, Math.max(0, world.getTerrainHeight(oppX, duelZ)), duelZ);
+      const oppPos = new THREE.Vector3(oppX, Math.max(0, world.getTerrainHeight(oppX, zOf[pl.id])), zOf[pl.id]);
       oppMech.root.position.copy(oppPos);
       oppMech.root.rotation.y = oppTeam === 'blue' ? Math.PI / 2 : -Math.PI / 2;
       oppMech.root.visible = true;
       scene.add(oppMech.root);
       remoteUnit = {
         isRemote: true,
-        id: opts.opponent?.id || 'remote',
+        id: pl?.id || 'remote',
         team: oppTeam,
-        name: opts.opponent?.callsign || 'OPPONENT',
+        name: pl?.callsign || 'OPPONENT',
         spec: oppSpec,
         mech: oppMech,
         pos: oppPos.clone(),
@@ -452,7 +462,10 @@ window.IronfallEngine = (() => {
         fallAngle: 0
       };
       aiUnits.push(remoteUnit);
-      showToast(`ONLINE 1v1 // VS ${remoteUnit.name}`);
+      remotes[pl.id] = remoteUnit;
+      };
+      order.filter(pl => pl.id !== opts.myId).forEach(addRemote);
+      showToast(`ONLINE // ${slots.blue}v${slots.red}`);
     } else if (matchMode === 'skirmish') {
       const allyCount = Math.max(1, Math.min(10, skirmishCfg.allyCount));
       const enemyCount = Math.max(1, Math.min(10, skirmishCfg.enemyCount));
@@ -617,7 +630,7 @@ window.IronfallEngine = (() => {
         });
       }
       if (matchMode === 'multiplayer') {
-        if (!matchOver) { matchOver = true; onMatchEnd?.('DEFEAT'); }
+        countDeath(mpTeam); scheduleRespawn();
       } else {
         checkMatchOutcome();
       }
@@ -667,7 +680,7 @@ window.IronfallEngine = (() => {
     if (!u.alive) return;
     if (u.isRemote && matchMode === 'multiplayer') {
       spawnParticle(hitPos, new THREE.Vector3((Math.random() - 0.5) * 8, 4.5, (Math.random() - 0.5) * 8), 0xffc864, 0.3, 0.45, 1.1, 16);
-      if (mpCallbacks?.onHit) mpCallbacks.onHit({ damage: Math.max(4, dmg * 0.6) });
+      if (mpCallbacks?.onHit) mpCallbacks.onHit({ to: u.id, damage: Math.max(4, dmg * 0.6) });
       return;
     }
     u.hp -= dmg;
@@ -690,6 +703,67 @@ window.IronfallEngine = (() => {
     world.destructibles.forEach(d => { if (!d.destroyed && d.pos.distanceTo(pos) < radius + d.radius) damageDestructible(d, dmg * 0.75, pos); });
     aiUnits.forEach(u => { if (u.alive && u.team !== ownerTeam && u.pos.distanceTo(pos) < radius + 3.0) damageAiUnit(u, dmg * 0.85, pos); });
     if (matchMode === 'skirmish' && ownerTeam !== skirmishCfg.team && player.pos.distanceTo(pos) < radius + 2.8) applyDamageToPlayer(dmg * 0.7);
+  }
+
+  let mpScore = { blue: 0, red: 0 }, mpRound = 0;
+  function scoreBoard(text) {
+    let d = document.getElementById('dm-score');
+    if (!d) {
+      d = document.createElement('div'); d.id = 'dm-score';
+      d.style.cssText = 'position:absolute;left:50%;top:8px;transform:translateX(-50%);font:bold 18px monospace;color:#fff;text-shadow:0 0 6px #000;pointer-events:none;white-space:nowrap';
+      document.getElementById('screen-hud').appendChild(d);
+    }
+    d.textContent = text || `BLUE ${mpScore.blue}  |  ${gameType === 'hp' ? 'HARDPOINT 30' : 'KILLS 20'}  |  ${mpScore.red} RED`;
+  }
+  function countDeath(team) {
+    if (matchMode !== 'multiplayer' || matchOver || gameType === 'hp') return;
+    const winner = team === 'blue' ? 'red' : 'blue';
+    mpScore[winner]++; scoreBoard();
+    if (mpScore[winner] >= 20) { matchOver = true; onMatchEnd?.(winner === mpTeam ? 'VICTORY' : 'DEFEAT'); }
+  }
+  function checkTeams() {
+    if (matchMode !== 'multiplayer' || matchOver) return;
+    if (!Object.values(remotes).some(u => u.team !== mpTeam)) { matchOver = true; onMatchEnd?.('VICTORY'); }
+  }
+  function farSpawn() {
+    const foes = Object.values(remotes).filter(u => u.team !== mpTeam && u.alive);
+    const spots = [];
+    for (let i = 0; i < 24; i++) {
+      const a = Math.random() * Math.PI * 2, r = 25 + Math.random() * 55, x = Math.cos(a) * r, z = Math.sin(a) * r;
+      if (world.getTerrainHeight(x, z) < -0.3 || world.colliders.some(c => c.active && Math.hypot(x - c.x, z - c.z) < c.r + 3)) continue;
+      spots.push({ x, z, d: Math.min(999, ...foes.map(f => Math.hypot(x - f.pos.x, z - f.pos.z))) });
+    }
+    spots.sort((m, n) => n.d - m.d);
+    return spots[Math.floor(Math.random() * Math.min(4, spots.length))] || { x: 0, z: 44 };
+  }
+  function scheduleRespawn() {
+    const round = mpRound;
+    let left = 5;
+    let choice = playerConfig.mechId;
+    const picker = document.createElement('div');
+    picker.style.cssText = 'position:absolute;left:50%;top:38px;transform:translateX(-50%);z-index:50;display:flex;gap:6px;pointer-events:auto';
+    Object.values(C().MECHS).forEach(m => {
+      const btn = document.createElement('button');
+      btn.className = 'tac-btn small' + (m.id === choice ? ' amber' : ''); btn.textContent = m.code;
+      btn.onpointerdown = e => { e.stopPropagation(); choice = m.id; [...picker.children].forEach(c => c.classList.toggle('amber', c === btn)); };
+      picker.appendChild(btn);
+    });
+    document.exitPointerLock?.();
+    document.getElementById('screen-hud').appendChild(picker);
+    const tick = () => {
+      if (round !== mpRound || matchOver) return picker.remove();
+      if (left > 0) { scoreBoard(`BLUE ${mpScore.blue} | RESPAWN ${left--} | ${mpScore.red} RED`); return setTimeout(tick, 1000); }
+      const spot = farSpawn();
+      player.pos.set(spot.x, Math.max(0, world.getTerrainHeight(spot.x, spot.z)), spot.z);
+      player.vel.set(0, 0, 0);
+      player.res = fullReserve(); player.ammoR = player.maxAmmoR; player.ammoL = player.maxAmmoL; player.mslR = player.maxMslR; player.mslL = player.maxMslL;
+      player.limbs = makeFreshLimbs(); player.hp = 100; player.alive = true; player.heat = 0; player.overheated = false;
+      picker.remove();
+      rebuildPlayerMech(choice === playerConfig.mechId ? {} : { mechId: choice, ...C().MECHS[choice].defaultLoadout });
+      playerMech.root.position.copy(player.pos);
+      scoreBoard();
+    };
+    tick();
   }
 
   function checkMatchOutcome() {
@@ -744,6 +818,8 @@ window.IronfallEngine = (() => {
       }
     }
     spawnParticle(muzzle, new THREE.Vector3(0, 0.4, 0), wpn.color, 0.5, 0.08, 2.0, 0);
+    spawnParticle(muzzle, new THREE.Vector3(0, 0, 0), 0xfff2a8, 1.1, 0.07, 3.0, 0);
+    for (let k = 0; k < 3; k++) spawnParticle(muzzle, new THREE.Vector3((Math.random() - 0.5) * 9, Math.random() * 6, (Math.random() - 0.5) * 9), 0xffb030, 0.18, 0.25, 0.8, 18);
     if (isR) playerMech.triggerRecoilR(wpn.recoil * 2.5); else playerMech.triggerRecoilL(wpn.recoil * 2.5);
     player.shake = Math.min(0.26, player.shake + wpn.recoil * (hasEq('stabilizer') ? 0.07 : 0.14));
     window.IronfallAudio.playWeaponFire(wpn.sfx);
@@ -792,16 +868,78 @@ window.IronfallEngine = (() => {
     window.IronfallAudio.playMissileLaunch();
   }
 
+  // v2.1: limited ammo, supply crates, killer spectate (multiplayer)
+  let crates = [], killerId = null;
+  const fullReserve = () => ({ R: 3, L: 3, PR: 2, PL: 2 });
+  function useMag(k) {
+    if (matchMode !== 'multiplayer') return true;
+    player.res = player.res || fullReserve();
+    if (player.res[k] <= 0) return false;
+    player.res[k]--; return true;
+  }
+  let gameType = 'dm', zone = null, hpClock = 0;
+  function applyScore(sc) {
+    if (matchMode !== 'multiplayer' || matchOver || !sc) return;
+    mpScore = { blue: sc.blue, red: sc.red };
+    if (player.alive) scoreBoard();
+    const limit = gameType === 'hp' ? 30 : 20;
+    const winner = mpScore.blue >= limit ? 'blue' : mpScore.red >= limit ? 'red' : null;
+    if (winner) { matchOver = true; onMatchEnd?.(winner === mpTeam ? 'VICTORY' : 'DEFEAT'); }
+  }
+  function hardpoint(dt) {
+    const on = matchMode === 'multiplayer' && gameType === 'hp';
+    if (zone) zone.visible = on;
+    if (!on || matchOver) return;
+    if (!zone) {
+      zone = new THREE.Mesh(new THREE.CylinderGeometry(10, 10, 1.2, 40, 1, true), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false }));
+      zone.position.set(0, Math.max(0, world.getTerrainHeight(0, 44)) + 0.6, 44); scene.add(zone);
+    }
+    const inside = u => u.alive && Math.hypot(u.pos.x, u.pos.z - 44) < 10;
+    const teams = new Set(Object.values(remotes).filter(inside).map(u => u.team));
+    if (inside(player)) teams.add(mpTeam);
+    const holder = teams.size === 1 ? [...teams][0] : null;
+    zone.material.color.setHex(holder === 'blue' ? 0x3aa0ff : holder === 'red' ? 0xff5040 : teams.size ? 0xffd040 : 0xffffff);
+    if (!mpCallbacks?.isHost?.()) return;
+    hpClock = holder ? hpClock + dt : 0;
+    if (hpClock >= 1) {
+      hpClock = 0;
+      const sc = { ...mpScore, [holder]: mpScore[holder] + 1 };
+      mpCallbacks.onScore(sc); applyScore(sc);
+    }
+  }
+
+  function mpExtras(dt) {
+    hardpoint(dt);
+    if (matchMode !== 'multiplayer') { crates.forEach(c => c.mesh.visible = false); return; }
+    if (!crates.length) {
+      crates = [[0, 44], [0, -44], [44, 0], [-44, 0], [25, 25], [-25, -25]].map(([x, z]) => {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.2, 1.6), new THREE.MeshBasicMaterial({ color: 0x4dff9a }));
+        mesh.position.set(x, Math.max(0, world.getTerrainHeight(x, z)) + 1, z); scene.add(mesh);
+        return { mesh, wait: 0 };
+      });
+    }
+    crates.forEach(c => {
+      c.wait -= dt; c.mesh.visible = c.wait <= 0; c.mesh.rotation.y += dt * 2;
+      if (c.mesh.visible && player.alive && Math.hypot(player.pos.x - c.mesh.position.x, player.pos.z - c.mesh.position.z) < 4) { player.res = fullReserve(); c.wait = 20; }
+    });
+    const k = !player.alive && remotes[killerId];
+    if (k && k.alive) {
+      const back = new THREE.Vector3(0, 0, 14).applyAxisAngle(new THREE.Vector3(0, 1, 0), k.torsoYaw || 0);
+      camera.position.copy(k.pos).add(back); camera.position.y += 9;
+      camera.lookAt(k.pos.x, k.pos.y + 3, k.pos.z);
+    }
+  }
+
   function startReloadPrimary(side = 'BOTH') {
     const mod = hasEq('autoloader') ? 0.72 : 1.0;
-    if ((side === 'R' || side === 'BOTH') && player.rldR <= 0 && player.ammoR < player.maxAmmoR) player.rldR = C().WEAPONS.find(x => x.id === playerConfig.weaponR).reloadTime * mod;
-    if ((side === 'L' || side === 'BOTH') && player.rldL <= 0 && player.ammoL < player.maxAmmoL) player.rldL = C().WEAPONS.find(x => x.id === playerConfig.weaponL).reloadTime * mod;
+    if ((side === 'R' || side === 'BOTH') && player.rldR <= 0 && player.ammoR < player.maxAmmoR && useMag('R')) player.rldR = C().WEAPONS.find(x => x.id === playerConfig.weaponR).reloadTime * mod;
+    if ((side === 'L' || side === 'BOTH') && player.rldL <= 0 && player.ammoL < player.maxAmmoL && useMag('L')) player.rldL = C().WEAPONS.find(x => x.id === playerConfig.weaponL).reloadTime * mod;
   }
 
   function startReloadSecondary(side = 'BOTH') {
     const mod = hasEq('autoloader') ? 0.72 : 1.0;
-    if ((side === 'R' || side === 'BOTH') && player.rldPodR <= 0 && player.mslR < player.maxMslR) player.rldPodR = C().PODS.find(x => x.id === playerConfig.podR).reloadTime * mod;
-    if ((side === 'L' || side === 'BOTH') && player.rldPodL <= 0 && player.mslL < player.maxMslL) player.rldPodL = C().PODS.find(x => x.id === playerConfig.podL).reloadTime * mod;
+    if ((side === 'R' || side === 'BOTH') && player.rldPodR <= 0 && player.mslR < player.maxMslR && useMag('PR')) player.rldPodR = C().PODS.find(x => x.id === playerConfig.podR).reloadTime * mod;
+    if ((side === 'L' || side === 'BOTH') && player.rldPodL <= 0 && player.mslL < player.maxMslL && useMag('PL')) player.rldPodL = C().PODS.find(x => x.id === playerConfig.podL).reloadTime * mod;
   }
 
   function shortestAngleDiff(target, current) {
@@ -1021,11 +1159,11 @@ window.IronfallEngine = (() => {
       const right = new THREE.Vector3(Math.cos(player.torsoYaw), 0, -Math.sin(player.torsoYaw));
       const wishDir = forward.multiplyScalar(moveF).add(right.multiplyScalar(moveS)).normalize();
       player.yaw += shortestAngleDiff(Math.atan2(wishDir.x, wishDir.z), player.yaw) * Math.min(1, dt * playerMech.spec.turnRate * 2.2);
-      player.vel.x = THREE.MathUtils.lerp(player.vel.x, wishDir.x * targetSpeed, dt * (player.isRunning ? 10 : 8));
-      player.vel.z = THREE.MathUtils.lerp(player.vel.z, wishDir.z * targetSpeed, dt * (player.isRunning ? 10 : 8));
+      player.vel.x = THREE.MathUtils.lerp(player.vel.x, wishDir.x * targetSpeed, dt * (player.isRunning ? 4.2 : 3.4));
+      player.vel.z = THREE.MathUtils.lerp(player.vel.z, wishDir.z * targetSpeed, dt * (player.isRunning ? 4.2 : 3.4));
     } else {
-      player.vel.x = THREE.MathUtils.lerp(player.vel.x, 0, dt * 7);
-      player.vel.z = THREE.MathUtils.lerp(player.vel.z, 0, dt * 7);
+      player.vel.x = THREE.MathUtils.lerp(player.vel.x, 0, dt * 4.5);
+      player.vel.z = THREE.MathUtils.lerp(player.vel.z, 0, dt * 4.5);
     }
 
     if (player.alive && keys['Space'] && player.grounded) {
@@ -1042,6 +1180,18 @@ window.IronfallEngine = (() => {
       const dx = player.pos.x - col.x, dz = player.pos.z - col.z, d = Math.hypot(dx, dz), minD = col.r + 2.2;
       if (d < minD && d > 0.001) { player.pos.x = col.x + (dx / d) * minD; player.pos.z = col.z + (dz / d) * minD; }
     });
+
+    aiUnits.forEach(u => {
+      if (!u.alive) return;
+      const dx = player.pos.x - u.pos.x, dz = player.pos.z - u.pos.z, d = Math.hypot(dx, dz), min = 4.2;
+      if (d >= min || d < 0.001 || Math.abs(player.pos.y - u.pos.y) > 4) return;
+      player.pos.x = u.pos.x + (dx / d) * min; player.pos.z = u.pos.z + (dz / d) * min;
+      if (Math.hypot(player.vel.x, player.vel.z) > 3) player.shake = Math.max(player.shake, 0.16);
+      player.vel.x *= 0.6; player.vel.z *= 0.6;
+    });
+    if (world.destructibles.some(t => t.kind === 'tree' && !t.destroyed && Math.hypot(player.pos.x - t.pos.x, player.pos.z - t.pos.z) < 2)) {
+      const drag = Math.pow(0.12, dt); player.vel.x *= drag; player.vel.z *= drag;
+    }
 
     const gy = Math.max(-0.5, world.getTerrainHeight(player.pos.x, player.pos.z));
     if (player.pos.y <= gy) {
@@ -1252,6 +1402,7 @@ window.IronfallEngine = (() => {
     world.update(dt);
     if (mode === 'playing') {
       updatePlaying(dt);
+      mpExtras(dt);
       updateAiUnits(dt);
       updateProjectilesAndFX(dt);
       if (false) { // position is now sent by the timer in setMultiplayerCallbacks
@@ -1288,11 +1439,11 @@ window.IronfallEngine = (() => {
           speedKmh: Math.round(Math.hypot(player.vel.x, player.vel.z) * 3.6), isRunning: player.isRunning,
           heading: ((-player.torsoYaw * 180 / Math.PI) % 360 + 360) % 360,
           limbs: player.limbs, thermal: hasEq('thermal'), matchMode, blueAlive, redAlive,
-          wR: { name: wR.short, ammo: player.ammoR, max: player.maxAmmoR, rld: player.rldR / wR.reloadTime },
-          wL: { name: wL.short, ammo: player.ammoL, max: player.maxAmmoL, rld: player.rldL / wL.reloadTime },
+          wR: { name: wR.short + (matchMode === 'multiplayer' ? ` x${player.res?.R ?? 0}` : ''), ammo: player.ammoR, max: player.maxAmmoR, rld: player.rldR / wR.reloadTime },
+          wL: { name: wL.short + (matchMode === 'multiplayer' ? ` x${player.res?.L ?? 0}` : ''), ammo: player.ammoL, max: player.maxAmmoL, rld: player.rldL / wL.reloadTime },
           pR: { name: pR.short, ammo: player.mslR, max: player.maxMslR, rld: player.rldPodR / pR.reloadTime },
           pL: { name: pL.short, ammo: player.mslL, max: player.maxMslL, rld: player.rldPodL / pL.reloadTime },
-          zone: matchMode === 'multiplayer' ? `ONLINE 1v1 // VS ${remoteUnit ? remoteUnit.name : 'OPPONENT'}` : (matchMode === 'skirmish' ? `SKIRMISH ${skirmishCfg.allyCount}v${skirmishCfg.enemyCount} // ${skirmishCfg.difficulty.toUpperCase()} AI` : 'SECTOR A // DEMO VALLEY')
+          zone: matchMode === 'multiplayer' ? `ONLINE // ${mpTeam.toUpperCase()} TEAM` : (matchMode === 'skirmish' ? `SKIRMISH ${skirmishCfg.allyCount}v${skirmishCfg.enemyCount} // ${skirmishCfg.difficulty.toUpperCase()} AI` : 'SECTOR A // DEMO VALLEY')
         });
       }
     } else {
@@ -1312,7 +1463,64 @@ window.IronfallEngine = (() => {
       ), Math.min(1, dt * 6));
       camera.lookAt(target);
     }
+    menuBattle(dt);
+    hangarShow(dt);
     renderer.render(scene, camera);
+  }
+
+  // v2.2: rival mech duelling yours behind the main menu
+  let rival = null, rivalT = 0, shotT = 0;
+  function menuBattle(dt) {
+    const on = !!document.getElementById('screen-menu')?.classList.contains('active') && playerMech;
+    if (rival) rival.root.visible = !!on;
+    if (!on) return;
+    if (!rival) {
+      const spec = C().MECHS.kr01;
+      rival = M().buildMech({ mechId: spec.id, team: 'red', paint: '#9e5348', optic: '#ff5f52', decal: 'FOE', ...spec.defaultLoadout });
+      scene.add(rival.root);
+    }
+    const me = playerMech.root.position;
+    {
+      const f = new THREE.Vector3(); camera.getWorldDirection(f); f.y = 0; f.normalize();
+      rival.root.position.copy(me).addScaledVector(f, 1).add(new THREE.Vector3(-f.z, 0, f.x).multiplyScalar(8.5));
+      rival.root.rotation.y = Math.atan2(rival.root.position.x - me.x, rival.root.position.z - me.z);
+    }
+    rivalT += dt; shotT -= dt;
+    if (shotT <= 0) {
+      shotT = 0.12;
+      const mine = Math.floor(rivalT / 1.5) % 2 === 0;
+      const from = (mine ? me : rival.root.position).clone(), to = (mine ? rival.root.position : me).clone();
+      from.y += 3.2; to.y += 3;
+      const v = to.sub(from).normalize();
+      from.addScaledVector(v, 2.4);
+      spawnParticle(from, v.clone().multiplyScalar(45), 0xffc040, 0.3, 0.3, 1, 0);
+      spawnParticle(from, new THREE.Vector3(), 0xfff2a8, 0.9, 0.07, 2.5, 0);
+    }
+  }
+
+  // v2.6 hangar preview: turntable, spotlight, mech framed beside the panel
+  let stand = null, inHangar = false;
+  function hangarShow(dt) {
+    const on = !!document.getElementById('screen-customize')?.classList.contains('active') && !!playerMech;
+    if (on && !stand) {
+      stand = new THREE.Group();
+      const disc = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.7, 0.25, 40), new THREE.MeshStandardMaterial({ color: 0x0e151d, metalness: 0.2, roughness: 0.9 }));
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(3.45, 0.07, 8, 48).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x3cd8ff }));
+      ring.position.y = 0.15;
+      const lamp = new THREE.PointLight(0xbfe4ff, 0.25, 22); lamp.position.set(4, 8, 5);
+      stand.add(disc, ring, lamp); scene.add(stand);
+    }
+    if (stand) stand.visible = on;
+    if (on) {
+      stand.position.copy(playerMech.root.position);
+      playerMech.root.rotation.y += dt * 0.5;
+      const w = window.innerWidth, h = window.innerHeight;
+      if (w > h && w >= 720) camera.setViewOffset(w, h, w * 0.22, 0, w, h);
+      else camera.setViewOffset(w, h, 0, -h * 0.14, w, h);
+      inHangar = true;
+    } else if (inHangar) {
+      inHangar = false; camera.clearViewOffset(); playerMech.root.rotation.y = 0;
+    }
   }
 
   function applyGraphics(partial = {}) {
@@ -1331,7 +1539,7 @@ window.IronfallEngine = (() => {
       gfxSettings.scale = 1.25; gfxSettings.shadows = 'high'; gfxSettings.effects = 'high'; gfxSettings.particleDensity = 1.2;
     }
     if (renderer) {
-      renderer.setPixelRatio(Math.max(0.5, dpr * gfxSettings.scale));
+      renderer.setPixelRatio(Math.max(0.5, Math.min(dpr, 'ontouchstart' in window ? 1 : 1.5) * gfxSettings.scale));
       renderer.shadowMap.enabled = gfxSettings.shadows !== 'off';
       renderer.setSize(window.innerWidth, window.innerHeight);
     }
@@ -1356,7 +1564,7 @@ window.IronfallEngine = (() => {
       sky.topColor.value.setHex(0x3a6f9e); sky.horizonColor.value.setHex(0xe6d4b8); sky.bottomColor.value.setHex(0x7c6e58);
       window._ironfallSun.color.setHex(0xffe5b8); window._ironfallSun.intensity = 2.25; window._ironfallHemi.intensity = 1.0;
     } else {
-      scene.background.setHex(0x8e9fa8); scene.fog.color.setHex(0x95a6af); scene.fog.density = 0.0019;
+      scene.background.setHex(0xc9d8e6); scene.fog.color.setHex(0xd3dee8); scene.fog.density = 0.0014;
       sky.topColor.value.setHex(0x527591); sky.horizonColor.value.setHex(0xc2cfd6); sky.bottomColor.value.setHex(0x636960);
       window._ironfallSun.color.setHex(0xfff1dc); window._ironfallSun.intensity = 1.9; window._ironfallHemi.intensity = 1.05;
     }
@@ -1369,17 +1577,22 @@ window.IronfallEngine = (() => {
       mpCallbacks = cbs;
       clearInterval(window.__netTimer);
       window.__netTimer = setInterval(() => {
+        if (matchMode === 'multiplayer' && matchOver && !overSent && mpCallbacks?.isHost?.()) { overSent = true; mpCallbacks.onOver(); }
         if (matchMode !== 'multiplayer' || matchOver || !player || !player.alive || !mpCallbacks?.onState) return;
         mpCallbacks.onState({
           pos: [player.pos.x, player.pos.y, player.pos.z], yaw: player.yaw,
           torsoYaw: player.torsoYaw, pitch: player.pitch,
           grounded: player.grounded, isRunning: player.isRunning,
-          speed: Math.hypot(player.vel.x, player.vel.z),
+          speed: Math.hypot(player.vel.x, player.vel.z), mechId: playerConfig.mechId,
           limbs: player.limbs, hp: player.hp, alive: true
         });
       }, 50);
     },
+    applyScore,
+    getScore: () => ({ ...mpScore }),
+    addPlayer: pl => { if (matchMode === 'multiplayer' && !matchOver && pl && !remotes[pl.id]) { addRemote(pl); showToast(`${pl.callsign} JOINED`); } },
     applyRemoteState: (msg) => {
+      remoteUnit = remotes[msg?.from];
       if (!remoteUnit || !msg) return;
       if (Array.isArray(msg.pos)) {
         remoteUnit.targetPos.set(msg.pos[0], msg.pos[1], msg.pos[2]);
@@ -1393,15 +1606,31 @@ window.IronfallEngine = (() => {
       if (typeof msg.isRunning === 'boolean') remoteUnit.isRunning = msg.isRunning;
       if (typeof msg.speed === 'number') remoteUnit.speed = msg.speed;
       if (typeof msg.hp === 'number') remoteUnit.hp = Math.max(0, Math.min(100, msg.hp));
-      if (msg.limbs) { remoteUnit.limbs = msg.limbs; remoteUnit.mech.applyDamageVisuals(remoteUnit.limbs); }
+      if (msg.limbs && JSON.stringify(msg.limbs) !== remoteUnit.limbKey) { remoteUnit.limbKey = JSON.stringify(msg.limbs); remoteUnit.limbs = msg.limbs; remoteUnit.mech.applyDamageVisuals(remoteUnit.limbs); }
+      const next = msg.mechId && msg.mechId !== remoteUnit.spec.id && C().MECHS[msg.mechId];
+      if (next) {
+        const old = remoteUnit.mech.root;
+        const mech = M().buildMech({ mechId: next.id, team: remoteUnit.team, paint: remoteUnit.team === 'blue' ? '#5b7f9e' : '#9e5348', ...next.defaultLoadout });
+        mech.root.position.copy(old.position); mech.root.rotation.y = old.rotation.y;
+        const ring = new THREE.Mesh(new THREE.RingGeometry(2.3, 2.85, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: remoteUnit.team === 'blue' ? 0x4ea3d9 : 0xe05248, side: THREE.DoubleSide }));
+        ring.position.y = 0.12; mech.root.add(ring);
+        scene.remove(old); scene.add(mech.root);
+        remoteUnit.mech = mech; remoteUnit.spec = next; remoteUnit.limbKey = '';
+      }
+      if (msg.alive === true && !remoteUnit.alive) {
+        remoteUnit.alive = true; remoteUnit.fallAngle = 0;
+        remoteUnit.mech.root.rotation.x = 0; remoteUnit.mech.root.rotation.z = 0;
+        remoteUnit.pos.set(msg.pos[0], msg.pos[1], msg.pos[2]); remoteUnit.mech.root.position.copy(remoteUnit.pos);
+      }
       if (msg.alive === false && remoteUnit.alive) {
         remoteUnit.alive = false;
         remoteUnit.hp = 0;
         spawnExplosion(remoteUnit.pos.clone().add(new THREE.Vector3(0, 2.5, 0)), 1.6);
-        if (!matchOver && matchMode === 'multiplayer') { matchOver = true; onMatchEnd?.('VICTORY'); }
+        showToast(`${remoteUnit.name} DESTROYED`); countDeath(remoteUnit.team);
       }
     },
     spawnRemoteProjectile: (msg) => {
+      remoteUnit = remotes[msg?.from];
       if (!remoteUnit || !msg || !Array.isArray(msg.origin) || !Array.isArray(msg.vel)) return;
       const origin = new THREE.Vector3(msg.origin[0], msg.origin[1], msg.origin[2]);
       const vel = new THREE.Vector3(msg.vel[0], msg.vel[1], msg.vel[2]);
@@ -1426,16 +1655,18 @@ window.IronfallEngine = (() => {
       if (d && !d.destroyed) damageDestructible(d, d.hp + 999, d.pos, true);
     },
     applyRemoteHit: (msg) => {
-      if (matchMode !== 'multiplayer' || !player.alive || matchOver) return;
+      if (matchMode !== 'multiplayer' || !player.alive || matchOver || msg?.to !== myNetId) return;
       const dmg = Math.max(2, Number(msg?.damage) || 8);
+      killerId = msg.from;
       applyDamageToPlayer(dmg);
     },
-    handleRemoteDisconnect: () => {
-      if (matchMode === 'multiplayer' && !matchOver) {
-        matchOver = true;
-        showToast('OPPONENT DISCONNECTED');
-        onMatchEnd?.('VICTORY');
-      }
+    handleRemoteDisconnect: (id) => {
+      const u = remotes[id];
+      if (matchMode !== 'multiplayer' || !u) return;
+      u.alive = false; u.mech.root.visible = false;
+      showToast(`${u.name} LEFT`);
+      delete remotes[id];
+      checkTeams();
     },
     getGraphics: () => ({ ...gfxSettings }),
     getPerf: () => ({ fps: measuredFps, ms: measuredMs }),

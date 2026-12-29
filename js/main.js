@@ -252,36 +252,33 @@
           mpCurrentRoom = msg.room;
           selectedMapId = msg.room.mapId || 'industrial';
           const me = msg.room.players.find(pl => pl.id === mpSelfId) || { team: 'blue' };
-          const opp = msg.room.players.find(pl => pl.id !== mpSelfId) || { id: 'remote', callsign: 'OPPONENT', mechId: 'kr01', team: me.team === 'blue' ? 'red' : 'blue' };
           E().setMultiplayerCallbacks({
+            isHost: () => mpCurrentRoom?.hostId === mpSelfId,
+            onOver: () => mpSend({ type: 'match_over' }),
+            onScore: (sc) => mpSend({ type: 'score', ...sc }),
             onState: (s) => mpSend({ type: 'state', ...s }),
             onFire: (f) => mpSend({ type: 'fire', ...f }),
             onHit: (h) => mpSend({ type: 'hit', ...h }),
             onDestruct: (d) => mpSend({ type: 'destruct', ...d })
           });
-          showToastMsg(`ONLINE 1v1 // VS ${opp.callsign}`);
-          document.querySelectorAll('.screen').forEach(el => el.classList.toggle('active', el.id === 'screen-hud'));
+                    document.querySelectorAll('.screen').forEach(el => el.classList.toggle('active', el.id === 'screen-hud'));
           activeScreen = 'hud';
-          E().deploy({ mode: 'multiplayer', mapId: selectedMapId, localTeam: me.team, opponent: opp });
+          E().deploy({ mode: 'multiplayer', mapId: selectedMapId, gameType: msg.room.mode, localTeam: me.team, players: msg.room.players, myId: mpSelfId });
         } else if (msg.type === 'state') {
-          // TEMP test counter: shows if the other player's movement is arriving
-          let d = document.getElementById('net-debug');
-          if (!d) {
-            d = document.createElement('div'); d.id = 'net-debug';
-            d.style.cssText = 'position:fixed;left:50%;top:4px;transform:translateX(-50%);z-index:9999;font:12px monospace;color:#0f0;background:#000a;padding:3px 8px;pointer-events:none';
-            document.body.appendChild(d);
-          }
-          window.__rx = (window.__rx || 0) + 1;
-          if (Array.isArray(msg.pos)) d.textContent = `TEST v1.6c | RX ${window.__rx} | ENEMY X ${msg.pos[0].toFixed(1)} Z ${msg.pos[2].toFixed(1)}`;
           E().applyRemoteState(msg);
         } else if (msg.type === 'fire') {
           E().spawnRemoteProjectile(msg);
+        } else if (msg.type === 'player_joined') {
+          E().addPlayer(msg.player);
+          if (mpCurrentRoom?.hostId === mpSelfId) mpSend({ type: 'score', ...E().getScore() });
+        } else if (msg.type === 'score') {
+          E().applyScore(msg);
         } else if (msg.type === 'hit') {
           E().applyRemoteHit(msg);
         } else if (msg.type === 'destruct') {
           E().applyRemoteDestruct(msg);
         } else if (msg.type === 'peer_left') {
-          E().handleRemoteDisconnect();
+          E().handleRemoteDisconnect(msg.peerId);
         } else if (msg.type === 'error') {
           showToastMsg(msg.message || 'SERVER ERROR');
         }
@@ -325,7 +322,7 @@
         A().playUIClick();
         const pass = r.hasPassword ? (document.getElementById('mp-join-pass')?.value || '') : '';
         mpSend({
-          type: 'join_room',
+          type: 'join_room', team: document.getElementById('mp-join-team')?.value,
           code: r.code,
           password: pass,
           callsign: document.getElementById('mp-callsign')?.value || 'PILOT',
@@ -349,11 +346,13 @@
       const row = document.createElement('div');
       row.className = 'mp-room-row';
       const spec = C().MECHS[pl.mechId] || C().MECHS.kr01;
-      const teamCol = pl.team === 'blue' ? '#64bd82' : '#d95248';
+      const teamCol = pl.team === 'blue' ? '#4ea3d9' : '#d95248';
       row.innerHTML = `<div><span style="color:${teamCol};margin-right:8px">${pl.team.toUpperCase()}</span><strong style="color:#edf1f5">${pl.callsign}</strong><div style="color:#78848e;font-size:9px">${spec.code} ${spec.name}</div></div><span style="color:${pl.ready ? '#64bd82' : '#d4a856'}">${pl.ready ? 'READY' : 'WAITING'}</span>`;
       list.appendChild(row);
     });
     const isHost = mpCurrentRoom.hostId === mpSelfId;
+    const modeBtn = document.getElementById('btn-mp-mode');
+    if (modeBtn) { modeBtn.textContent = mpCurrentRoom.mode === 'hp' ? 'Mode: Hardpoint' : 'Mode: Deathmatch'; modeBtn.disabled = !isHost; }
     document.getElementById('btn-mp-ready').textContent = mpReady ? 'Unready' : 'Ready';
     document.getElementById('btn-mp-start').style.display = isHost ? 'inline-flex' : 'none';
   }
@@ -616,13 +615,24 @@
       const code = (document.getElementById('mp-join-code')?.value || '').trim().toUpperCase();
       if (code.length < 4) { showToastMsg('ENTER VALID ROOM CODE'); return; }
       mpSend({
-        type: 'join_room',
+        type: 'join_room', team: document.getElementById('mp-join-team')?.value,
         code,
         password: document.getElementById('mp-join-pass')?.value || '',
         callsign: document.getElementById('mp-callsign')?.value || 'PILOT',
         mechId: E().getConfig().mechId
       });
     });
+    const sw = document.createElement('button');
+    sw.className = 'tac-btn small'; sw.textContent = 'Switch Team';
+    sw.addEventListener('click', () => {
+      const me = mpCurrentRoom?.players.find(p => p.id === mpSelfId);
+      if (me) mpSend({ type: 'set_team', team: me.team === 'blue' ? 'red' : 'blue' });
+    });
+    document.getElementById('btn-mp-ready').before(sw);
+    const md = document.createElement('button');
+    md.id = 'btn-mp-mode'; md.className = 'tac-btn small'; md.textContent = 'Mode: Deathmatch';
+    md.addEventListener('click', () => mpSend({ type: 'set_mode', mode: mpCurrentRoom?.mode === 'hp' ? 'dm' : 'hp' }));
+    sw.before(md);
     document.getElementById('btn-mp-ready').addEventListener('click', () => {
       A().playUIClick();
       mpReady = !mpReady;
@@ -656,7 +666,15 @@
     document.querySelectorAll('[data-sk-team]').forEach(b => b.addEventListener('click', () => { A().playUIClick(); E().setSkirmishConfig({ team: b.dataset.skTeam }); renderSkirmish(); }));
     document.querySelectorAll('[data-sk-diff]').forEach(b => b.addEventListener('click', () => { A().playUIClick(); E().setSkirmishConfig({ difficulty: b.dataset.skDiff }); renderSkirmish(); }));
 
-    document.querySelectorAll('[data-back-menu]').forEach(b => b.addEventListener('click', () => { A().playUIClick(); showScreen('menu'); }));
+    document.querySelectorAll('[data-back-menu]').forEach(b => b.addEventListener('click', () => { A().playUIClick(); showScreen(window.__toMp ? 'mp' : 'menu'); window.__toMp = false; }));
+    const tp = document.createElement('select');
+    tp.id = 'mp-join-team'; tp.style.cssText = 'padding:8px;margin:6px;background:#102030;color:#fff';
+    tp.innerHTML = '<option value="">Team: Auto</option><option value="blue">Join Blue</option><option value="red">Join Red</option>';
+    document.getElementById('btn-mp-join-code').before(tp);
+    const cm = document.createElement('button');
+    cm.className = 'tac-btn'; cm.textContent = 'Customize Mech'; cm.style.justifyContent = 'center';
+    cm.addEventListener('click', () => { window.__toMp = true; A().playUIClick(); showScreen('customize'); });
+    document.getElementById('btn-mp-host').before(cm);
     document.querySelectorAll('[data-deploy]').forEach(b => b.addEventListener('click', () => { A().init(); A().playUIClick(); showScreen('hud'); E().deploy({ mode: 'demo', mapId: selectedMapId }); }));
     document.getElementById('btn-select-to-cust').addEventListener('click', () => { A().playUIClick(); showScreen('customize'); });
 
@@ -714,7 +732,7 @@
         if (e.code === 'KeyF') E().setFirePodR(true);
         if (e.code === 'KeyQ') E().setFirePodL(true);
         if (e.code === 'KeyK') E().applyTestDamage();
-        const swapMap = { Digit1: 'kr01', Digit2: 'mf09', Digit3: 'drg11', Digit4: 'grf19' };
+        const swapMap = { Digit1: 'kr01', Digit2: 'mf09', Digit3: 'drg11', Digit4: 'grf19', Digit5: 'vz05' };
         if (swapMap[e.code]) { E().switchMechLive(swapMap[e.code]); updateActiveRigPill(); }
       }
     });

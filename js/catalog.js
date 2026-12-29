@@ -1,4 +1,4 @@
-// IRONFALL Catalog: 4 Distinct Chunky Industrial Mechs, 8 Primary Weapons, 6 Secondary Pods, 5 Cores, 15 Equipment Modules.
+// IRONFALL Catalog: 5 Distinct Chunky Industrial Mechs, 8 Primary Weapons, 6 Secondary Pods, 5 Cores, 15 Equipment Modules.
 window.IronfallCatalog = (() => {
   const MECHS = {
     kr01: {
@@ -73,7 +73,7 @@ window.IronfallCatalog = (() => {
     grf19: {
       id: 'grf19',
       code: 'GRF-19',
-      name: 'WAR DOG',
+      name: 'WALKER',
       role: 'SIEGE & SUPPRESSION',
       classLabel: 'HEAVY BRAWLER',
       personality: 'brawler',
@@ -92,6 +92,29 @@ window.IronfallCatalog = (() => {
       defaultOptic: '#df3f3a',
       defaultLoadout: { weaponR: 'rail', weaponL: 'plasma', podR: 'srail', podL: 'mortar' },
       stats: { armor: 96, mobility: 50, firepower: 92, stability: 96 }
+    },
+    vz05: {
+      id: 'vz05',
+      code: 'VZ-05',
+      name: 'KESTREL',
+      role: 'LIGHT AGILE FIGHTER',
+      classLabel: 'LIGHT FIGHTER',
+      personality: 'flanker',
+      desc: 'Compact cobalt-blue interceptor frame with angled dorsal stabilizers, cyan visor canopy, twin arm mounts, and high-speed reverse-joint legs.',
+      height: 4.0,
+      massTons: 31,
+      walkSpeed: 7.6,
+      runSpeed: 16.5,
+      turnRate: 2.85,
+      strideLength: 2.55,
+      stepWeight: 0.72,
+      hasWheels: false,
+      defaultPaint: '#2f6fb5',
+      defaultTrim: '#1c2b3d',
+      defaultDecal: 'VZ05',
+      defaultOptic: '#56e6ff',
+      defaultLoadout: { weaponR: 'smg', weaponL: 'autocannon', podR: 'swarm', podL: 'smoke' },
+      stats: { armor: 60, mobility: 98, firepower: 76, stability: 82 }
     }
   };
 
@@ -101,6 +124,7 @@ window.IronfallCatalog = (() => {
     { id: 'brown', name: 'Field Brown', hex: '#6a553e', trim: '#23201d' },
     { id: 'olive', name: 'Olive Drab', hex: '#576148', trim: '#252922' },
     { id: 'slate', name: 'Slate Steel', hex: '#48525b', trim: '#1d2226' },
+    { id: 'cobalt', name: 'Cobalt Blue', hex: '#2f6fb5', trim: '#1c2b3d' },
     { id: 'rust', name: 'Oxide Red', hex: '#703d32', trim: '#301b16' }
   ];
 

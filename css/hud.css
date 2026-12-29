@@ -1393,3 +1393,21 @@ body.touch-ui .hud-radar-wrap {
   .hud-top { padding: 8px 10px; }
   .compass-wrap { display: none; }
 }
+
+/* v1.8 clean battle screen */
+#screen-hud .hud-ally-box, #screen-hud .hud-armor-summary, #screen-hud .compass-track, #screen-hud .hud-speed-unit, #screen-hud #hud-speed-val,
+#screen-hud #hud-mode-tag, #screen-hud #btn-hud-cam, #screen-hud .btn-mute, #screen-hud .touch-joy-lbl { display: none !important; }
+#screen-hud .compass-wrap{display:none!important}
+
+/* v2.8 MAXED OUT: clean short-screen menu & mobile hangar layout */
+@media (max-height: 700px) {
+  .menu-center { gap: 8px; padding-top: 8px; }
+  .menu-nav-btn { padding: 8px 14px; font-size: 13px; }
+  .menu-footer { padding: 8px 12px; gap: 8px; }
+  .game-title { font-size: clamp(28px, 6vw, 48px); }
+}
+@media (max-width: 720px) {
+  .menu-nav { max-height: 54vh; overflow-y: auto; }
+  .quick-mech-strip { flex-wrap: wrap; justify-content: center; }
+  .cust-panel, #screen-customize .panel-body { max-height: 52vh; overflow-y: auto; }
+}
